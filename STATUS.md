@@ -64,6 +64,14 @@ Hito 6 (Panel de cumplimiento) — CERRADO. Todos los hitos del plan están hech
 - R-TN-1, R-TN-2, R-TN-3 (ver docs/REQUISITOS.md).
 - El PDF del modelo de datos tiene los esquemas de petición/respuesta como imágenes: se confirmarán contra el WSDL en el hito 5.
 
+## Revisión normativa (diciembre 2026)
+Contraste con las fuentes oficiales en `docs/NORMATIVA.md`; requisitos nuevos R-8.1 a R-8.8 en `docs/REQUISITOS.md`. Solo se ha cambiado documentación.
+- La Orden TMS/369/2019 sigue sin modificaciones. Se añade el manual de gestión del SCE de 2026, que cubre presencial y teleformación.
+- Prioridad: R-8.1. El borrado aplazado usa 90 días y la documentación debe guardarse 4 años.
+- R-TN-7 y R-TN-9 dejan de ser dudas normativas: el modelo de datos sí define esos valores.
+- Bloqueo: falta leer la Resolución del SEPE de 1 de abril de 2026 (instrucciones de seguimiento); el sitio que la publica rechazó la descarga.
+- El 2 de enero de 2027 cambian los porcentajes de las modalidades virtual y semipresencial de los certificados (RD 1047/2026).
+
 ## Revisión de ingeniería (noviembre 2026)
 La CI de GitHub había fallado en todos los pushes de los hitos 1–6 y no se había comprobado. Corregido:
 - **CI**: `install.xml` tenía 14 columnas `CHAR NOT NULL DEFAULT=""`; Moodle emite `debugging()` y moodle-plugin-ci (modo desarrollador) abortaba la instalación. Paso de upgrade 2026110407 (con recreación de la clave única de `usage`).
