@@ -39,6 +39,21 @@
             </xs:sequence>
           </xs:complexType>
         </xs:element>
+        <xs:element name="withdrawalcauses" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="cause" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:complexContent>
+                    <xs:extension base="anyChildren">
+                      <xs:attribute name="code" type="xs:string" use="required"/>
+                    </xs:extension>
+                  </xs:complexContent>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
         <xs:element name="learners">
           <xs:complexType>
             <xs:sequence>

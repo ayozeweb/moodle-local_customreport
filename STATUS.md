@@ -79,9 +79,18 @@ La CI de GitHub había fallado en todos los pushes de los hitos 1–6 y no se ha
 
 Lecciones: la CI es la puerta de cada hito; probar en las dos familias de BD; instalar con depuración de desarrollador.
 
+## Causas de baja (R-2.1.11, versión 2026122401)
+- `withdrawals.php`: lista las bajas de una acción (personas cuyo último evento de matrícula es una baja) y permite asignar, cambiar o quitar la causa. La causa sale en el informe (con número y % por causa), el CSV y el XML; antes no salía en ninguno.
+- **Permisos**: se reutiliza `local/customreport:manage` para escribir, sin crear otra capacidad. Tutores e inspector ven la lista en solo lectura, sin formulario, y un POST suyo se rechaza.
+- **Causas deshabilitadas**: se conservan donde ya estaban asignadas, pero no se pueden asignar de nuevo.
+- **Acciones por grupo**: Moodle borra la pertenencia al grupo al desmatricular, así que las bajas desaparecían del informe y del servicio SOAP. Ahora se reconocen por su progreso en los módulos de la acción (`access::action_learners`). Limitación: una acción de grupo sin módulos/UF definidos no puede recuperar sus bajas, y una persona dada de baja antes de la primera ejecución de `update_progress` no aparece.
+- **Columnas del CSV**: los perfiles `sepe_sce_tms369` (v4) y `generico` (v2) añaden situación, fecha y causa de la baja. La actualización solo añade columnas (`profile_manager::add_columns`): no reinstala el perfil para no perder pesos u otros valores personalizados.
+- **XML**: elementos nuevos y opcionales; el esquema sigue en la versión 1.
+- Verificado en navegador (administrador, tutor, inspector y alumno; sesskey incorrecta; axe-core WCAG 2.1 A/AA sin incidencias en esta página) y actualización desde 2026112200.
+
 ## Pendiente (no bloqueante)
 - Pasos de upgrade 2026110401–07: se mantienen porque la rama ya se ha instalado; colapsarlos solo antes de la primera versión publicada.
-- Importar respuestas de mod_feedback a campos de perfil; UI para asignar causas de baja; aviso automático al tutor; relleno retroactivo (backfill) de uso; limitación de intentos en el endpoint SOAP; auditoría de accesibilidad automatizada.
+- Importar respuestas de mod_feedback a campos de perfil; mostrar en el informe las fechas de altas y modificaciones y su desglose por módulo (R-2.1.11); aviso automático al tutor; relleno retroactivo (backfill) de uso; limitación de intentos en el endpoint SOAP; auditoría de accesibilidad automatizada.
 - TODO-NORMATIVA R-TN-1…R-TN-9 en docs/REQUISITOS.md.
 
 ## Siguiente paso

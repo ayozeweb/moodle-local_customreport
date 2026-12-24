@@ -24,6 +24,7 @@
 
 namespace local_customreport\sepe;
 
+use local_customreport\local\access;
 use local_customreport\local\cmrole_manager;
 use local_customreport\local\profile_manager;
 use local_customreport\report\followup;
@@ -111,24 +112,13 @@ class builder {
     }
 
     /**
-     * Learners of an action: users with progress rows, limited to the group when the action is a group.
+     * Learners of an action, including the withdrawn ones.
      *
      * @param \stdClass $action
      * @return int[]
      */
     public static function learners_of(\stdClass $action): array {
-        global $DB;
-        $ids = array_map('intval', $DB->get_fieldset_select(
-            'local_customreport_progress',
-            'DISTINCT userid',
-            'courseid = ?',
-            [$action->courseid]
-        ));
-        if ($action->groupid) {
-            $members = array_map('intval', array_keys(groups_get_members($action->groupid, 'u.id')));
-            $ids = array_values(array_intersect($ids, $members));
-        }
-        return $ids;
+        return access::action_learners($action);
     }
 
     /**

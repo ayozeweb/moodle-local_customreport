@@ -49,6 +49,8 @@ class csv {
             'finalscore' => ['finalscore', fn($l) => $l['score'] === null ? '' : $l['score']],
             'call' => ['callnumber', fn($l) => $l['call'] ?? ''],
             'status' => ['status', fn($l) => get_string('status_' . $l['status'], 'local_customreport')],
+            'withdrawaldate' => ['withdrawaldate', fn($l) => $date($l['withdrawn'])],
+            'withdrawalcause' => ['withdrawalcause', fn($l) => $l['causename']],
         ];
     }
 

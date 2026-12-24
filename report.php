@@ -114,6 +114,10 @@ if (!$print) {
         new moodle_url('/local/customreport/tutor.php', ['id' => $courseid, 'groupid' => $groupid]),
         get_string('tutorpanel', 'local_customreport')
     );
+    $links[] = html_writer::link(
+        new moodle_url('/local/customreport/withdrawals.php', ['id' => $courseid, 'groupid' => $groupid]),
+        get_string('withdrawals', 'local_customreport')
+    );
     echo html_writer::alist($links, ['class' => 'list-inline'], 'ul');
 }
 echo $OUTPUT->render_from_template('local_customreport/report', presenter::context($data, $OUTPUT));

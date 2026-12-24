@@ -92,6 +92,15 @@ class xml {
             }
         }
 
+        $causes = self::child($doc, $root, 'withdrawalcauses');
+        foreach ($data['causes'] as $cause) {
+            $c = self::child($doc, $causes, 'cause');
+            $c->setAttribute('code', $cause['code']);
+            foreach (['name', 'count', 'percent'] as $key) {
+                self::child($doc, $c, $key, (string) $cause[$key]);
+            }
+        }
+
         $learners = self::child($doc, $root, 'learners');
         foreach ($data['learners'] as $learner) {
             $l = self::child($doc, $learners, 'learner');
@@ -105,6 +114,9 @@ class xml {
                 self::child($doc, $l, $key, $learner[$key] === null ? '' : (string) $learner[$key]);
             }
             self::child($doc, $l, 'passed', $learner['passed'] ? 'true' : 'false');
+            self::child($doc, $l, 'withdrawn', (string) $learner['withdrawn']);
+            $cause = self::child($doc, $l, 'withdrawalcause', $learner['causename']);
+            $cause->setAttribute('code', $learner['causecode']);
         }
         return $doc->saveXML();
     }

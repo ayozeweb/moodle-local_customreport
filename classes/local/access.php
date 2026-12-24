@@ -58,6 +58,58 @@ class access {
     }
 
     /**
+     * Whether the user may assign withdrawal causes. Never true for the read-only inspector role.
+     *
+     * @return bool
+     */
+    public static function can_assign_causes(): bool {
+        return has_capability('local/customreport:manage', \context_system::instance());
+    }
+
+    /**
+     * All the learners of an action: users with progress rows, limited to the group when the action is a group.
+     *
+     * Moodle removes the group memberships of a user who is unenrolled, so the withdrawn learners of a group action
+     * are recognised by their progress in its modules/units, which was only stored while they were members.
+     *
+     * @param \stdClass $action
+     * @return int[]
+     */
+    public static function action_learners(\stdClass $action): array {
+        global $DB;
+        $ids = array_map('intval', $DB->get_fieldset_select(
+            'local_customreport_progress',
+            'DISTINCT userid',
+            'courseid = ?',
+            [$action->courseid]
+        ));
+        if (!$action->groupid) {
+            return $ids;
+        }
+        $members = array_map('intval', array_keys(groups_get_members($action->groupid, 'u.id')));
+        return array_values(array_intersect($ids, array_merge($members, self::withdrawn_from_group($action))));
+    }
+
+    /**
+     * Withdrawn learners of a group action.
+     *
+     * @param \stdClass $action
+     * @return int[]
+     */
+    private static function withdrawn_from_group(\stdClass $action): array {
+        global $DB;
+        $ids = $DB->get_fieldset_sql(
+            "SELECT DISTINCT p.userid
+               FROM {local_customreport_progress} p
+               JOIN {local_customreport_module} m ON m.id = p.nodeid
+              WHERE m.actionid = :actionid AND p.courseid = :courseid",
+            ['actionid' => $action->id, 'courseid' => $action->courseid]
+        );
+        $withdrawals = cause_manager::withdrawals((int) $action->courseid);
+        return array_values(array_filter(array_map('intval', $ids), fn($id) => isset($withdrawals[$id])));
+    }
+
+    /**
      * Learner ids of an action visible to the current user for a group report.
      *
      * @param \stdClass $action
@@ -65,19 +117,10 @@ class access {
      * @return int[]
      */
     public static function visible_learners(\stdClass $action, ?int $viewerid = null): array {
-        global $DB, $USER;
+        global $USER;
         $viewerid = $viewerid ?? (int) $USER->id;
         $context = \context_course::instance($action->courseid);
-        $ids = array_map('intval', $DB->get_fieldset_select(
-            'local_customreport_progress',
-            'DISTINCT userid',
-            'courseid = ?',
-            [$action->courseid]
-        ));
-        if ($action->groupid) {
-            $members = array_map('intval', array_keys(groups_get_members($action->groupid, 'u.id')));
-            $ids = array_values(array_intersect($ids, $members));
-        }
+        $ids = self::action_learners($action);
         if (self::is_admin_reader() || has_capability('moodle/site:accessallgroups', $context)) {
             return $ids;
         }
@@ -88,6 +131,9 @@ class access {
         $mine = [];
         foreach (groups_get_all_groups($action->courseid, $viewerid) as $group) {
             $mine = array_merge($mine, array_map('intval', array_keys(groups_get_members($group->id, 'u.id'))));
+            if ((int) $group->id === (int) $action->groupid) {
+                $mine = array_merge($mine, self::withdrawn_from_group($action));
+            }
         }
         return array_values(array_intersect($ids, array_unique($mine)));
     }

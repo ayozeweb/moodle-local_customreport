@@ -25,6 +25,7 @@
 namespace local_customreport\report;
 
 use local_customreport\local\branding;
+use local_customreport\local\cause_manager;
 
 /**
  * Converts the output of followup::build() into Mustache context and Chart API charts.
@@ -48,6 +49,20 @@ class presenter {
      */
     public static function grade(?float $value): string {
         return $value === null ? '-' : format_float($value, 2);
+    }
+
+    /**
+     * Date and cause of the withdrawal of a learner.
+     *
+     * @param array $learner
+     * @return string
+     */
+    public static function withdrawal(array $learner): string {
+        if ($learner['status'] !== 'dropped') {
+            return '-';
+        }
+        return userdate($learner['withdrawn'], get_string('strftimedatefullshort', 'langconfig')) . ': '
+            . ($learner['causecode'] === '' ? get_string('causenotassigned', 'local_customreport') : $learner['causename']);
     }
 
     /**
@@ -87,14 +102,76 @@ class presenter {
             'areas' => array_map(fn($a) => ['name' => $a['component'], 'accesses' => $a['accesses'],
                 'accessespercent' => $a['accessespercent'], 'time' => self::duration($a['seconds']),
                 'participations' => $a['participations']], $data['areas']),
+            'causes' => array_map(fn($c) => ['name' => $c['code'] === '' ? $str('causenotassigned') : $c['name'],
+                'count' => $c['count'], 'percent' => $c['percent']], $data['causes']),
             'learners' => array_map(fn($l) => ['fullname' => $l['fullname'], 'status' => get_string(
                 'status_' . $l['status'],
                 'local_customreport'
             ), 'accesses' => $l['accesses'], 'participations' => $l['participations'],
                 'time' => self::duration($l['seconds']), 'done' => $l['done'] . '/' . $l['total'], 'percent' => $l['percent'],
                 'process' => self::grade($l['processavg']), 'final' => self::grade($l['final1']),
-                'score' => self::grade($l['score']), 'call' => $l['call'] ?? '-'], $data['learners']),
+                'score' => self::grade($l['score']), 'call' => $l['call'] ?? '-',
+                'withdrawal' => self::withdrawal($l)], $data['learners']),
             'charts' => $withcharts ? self::charts($data, $output) : [],
+        ];
+    }
+
+    /**
+     * Template context of the list of withdrawals.
+     *
+     * @param \stdClass $action
+     * @param int[] $userids Learners visible to the current user.
+     * @param bool $canedit Whether the causes can be changed.
+     * @param \moodle_url $url Form target.
+     * @return array
+     */
+    public static function withdrawals_context(
+        \stdClass $action,
+        array $userids,
+        bool $canedit,
+        \moodle_url $url
+    ): array {
+        global $DB;
+        $events = array_intersect_key(cause_manager::withdrawals((int) $action->courseid), array_flip($userids));
+        $users = $events ? $DB->get_records_list(
+            'user',
+            'id',
+            array_keys($events),
+            'lastname, firstname',
+            'id, ' . implode(', ', \core_user\fields::get_name_fields())
+        ) : [];
+        $menu = cause_manager::get_menu();
+        $all = $DB->get_records_menu('local_customreport_cause', null, 'sortorder', 'id, name');
+        $rows = [];
+        $pending = 0;
+        foreach ($users as $user) {
+            $event = $events[$user->id];
+            // A cause that no longer exists counts as not assigned.
+            $current = isset($all[$event->causeid]) ? (int) $event->causeid : 0;
+            $pending += $current ? 0 : 1;
+            $notassigned = get_string('causenotassigned', 'local_customreport');
+            $options = [['value' => 0, 'name' => $notassigned, 'selected' => !$current]];
+            // A disabled cause is only offered where it is already assigned.
+            foreach (array_intersect_key($all, $menu + [$current => true]) as $id => $name) {
+                $options[] = ['value' => $id, 'name' => cause_manager::format_name($name), 'selected' => $id === $current];
+            }
+            $rows[] = [
+                'userid' => (int) $user->id,
+                'fullname' => fullname($user),
+                'date' => userdate($event->eventtime, get_string('strftimedatetimeshort', 'langconfig')),
+                'cause' => $current ? cause_manager::format_name($all[$current]) : $notassigned,
+                'options' => $canedit ? $options : [],
+            ];
+        }
+        return [
+            'actionname' => format_string($action->name ?: $action->actioncode),
+            'url' => $url->out(false),
+            'sesskey' => $canedit ? sesskey() : '',
+            'canedit' => $canedit,
+            'pending' => $pending,
+            'haswithdrawals' => (bool) $rows,
+            'withdrawals' => $rows,
+            'taskname' => get_string('task_aggregate_usage', 'local_customreport'),
         ];
     }
 

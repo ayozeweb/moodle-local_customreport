@@ -76,6 +76,11 @@ if ($existing) {
         get_string('activityroles', 'local_customreport'),
         'get'
     );
+    echo $OUTPUT->single_button(
+        new moodle_url('/local/customreport/withdrawals.php', ['id' => $courseid, 'groupid' => $groupid]),
+        get_string('withdrawals', 'local_customreport'),
+        'get'
+    );
 }
 $form->display();
 echo $OUTPUT->footer();
