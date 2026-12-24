@@ -90,6 +90,11 @@ class provider implements core_userlist_provider, metadata_provider, plugin_prov
         $collection->add_database_table('local_customreport_wslog', [
             'request' => 'privacy:metadata:wslog:request', 'response' => 'privacy:metadata:wslog:response',
         ], 'privacy:metadata:wslog');
+        $collection->add_database_table('local_customreport_wsthrottle', [
+            'ip' => 'privacy:metadata:wsthrottle:ip', 'username' => 'privacy:metadata:wsthrottle:username',
+            'failures' => 'privacy:metadata:wsthrottle:failures',
+            'lockeduntil' => 'privacy:metadata:wsthrottle:lockeduntil',
+        ], 'privacy:metadata:wsthrottle');
         $collection->add_external_location_link('competent_administration', [
             'idoc' => 'privacy:metadata:idoc', 'progress' => 'privacy:metadata:progress',
         ], 'privacy:metadata:administration');

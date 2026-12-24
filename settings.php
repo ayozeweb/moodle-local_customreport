@@ -77,6 +77,30 @@ if ($hassiteconfig) {
         '01',
         '/^0[1-3]$/'
     ));
+    foreach (['ws_lockoutthreshold', 'ws_lockoutipthreshold'] as $name) {
+        $settings->add(new admin_setting_configtext(
+            'local_customreport/' . $name,
+            get_string($name, 'local_customreport'),
+            get_string($name . '_desc', 'local_customreport'),
+            \local_customreport\sepe\throttle::DEFAULTS[$name],
+            PARAM_INT
+        ));
+    }
+    foreach (['ws_lockoutwindow', 'ws_lockoutduration'] as $name) {
+        $settings->add(new admin_setting_configduration(
+            'local_customreport/' . $name,
+            get_string($name, 'local_customreport'),
+            get_string($name . '_desc', 'local_customreport'),
+            \local_customreport\sepe\throttle::DEFAULTS[$name],
+            MINSECS
+        ));
+    }
+    $settings->add(new admin_setting_configiplist(
+        'local_customreport/ws_trustedips',
+        get_string('ws_trustedips', 'local_customreport'),
+        get_string('ws_trustedips_desc', 'local_customreport'),
+        ''
+    ));
 
     // Institutional images for report headers and prints (the plugin ships no official logos).
     for ($i = 1; $i <= \local_customreport\local\branding::SLOTS; $i++) {

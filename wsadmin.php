@@ -28,6 +28,7 @@ require_once($CFG->libdir . '/adminlib.php');
 use local_customreport\sepe\identity;
 use local_customreport\sepe\security;
 use local_customreport\sepe\store;
+use local_customreport\sepe\throttle;
 
 admin_externalpage_setup('local_customreport_wsadmin');
 
@@ -46,6 +47,10 @@ if (optional_param('addcred', 0, PARAM_BOOL) && confirm_sesskey()) {
 if (($id = optional_param('delcred', 0, PARAM_INT)) && confirm_sesskey()) {
     $DB->delete_records('local_customreport_wscred', ['id' => $id]);
     redirect($url);
+}
+if (($id = optional_param('unblock', 0, PARAM_INT)) && confirm_sesskey()) {
+    throttle::unblock($id);
+    redirect($url, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
 if (($wsid = optional_param('link', 0, PARAM_INT)) && confirm_sesskey()) {
     $DB->set_field('local_customreport_wsaction', 'actionid', optional_param('actionid', 0, PARAM_INT), ['id' => $wsid]);
@@ -100,6 +105,28 @@ foreach (['authority' => 'text', 'username' => 'text', 'password' => 'password']
 }
 echo html_writer::empty_tag('input', ['type' => 'submit', 'class' => 'btn btn-primary', 'value' => get_string('add')]);
 echo html_writer::end_tag('form');
+
+echo $OUTPUT->heading(get_string('ws_blocks', 'local_customreport'), 3);
+$blocks = throttle::active_blocks();
+if ($blocks) {
+    $table = new html_table();
+    $table->head = [get_string('ws_remoteaddr', 'local_customreport'), get_string('username'),
+        get_string('ws_failures', 'local_customreport'), get_string('ws_blockeduntil', 'local_customreport'),
+        get_string('actions')];
+    foreach ($blocks as $block) {
+        $table->data[] = [s($block->ip),
+            $block->scope === throttle::SCOPE_IP ? get_string('ws_anyusername', 'local_customreport') : s($block->username),
+            (int) $block->failures, userdate($block->lockeduntil),
+            $OUTPUT->single_button(
+                new moodle_url($url, ['unblock' => $block->id]),
+                get_string('ws_unblock', 'local_customreport'),
+                'post'
+            )];
+    }
+    echo html_writer::table($table);
+} else {
+    echo html_writer::tag('p', get_string('ws_noblocks', 'local_customreport'));
+}
 
 echo $OUTPUT->heading(get_string('ws_center', 'local_customreport'), 3);
 $center = store::get_center();

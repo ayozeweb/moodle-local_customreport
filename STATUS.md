@@ -49,7 +49,8 @@ Hito 6 (Panel de cumplimiento) — CERRADO. Todos los hitos del plan están hech
 - Aviso automático al tutor (Message API): opcional, no implementado.
 - El servicio usa DOMDocument y no SoapServer: control total del orden/espacios de nombres, mismos resultados con o sin ext-soap y testeable sin servidor.
 - `centercode` de la acción pasa a 16 caracteres (el WSDL define `codigo_centro` de longitud 16; el hito 2 validaba 10 por error).
-- Sin protección contra fuerza bruta en el endpoint (TODO: limitar intentos por IP/usuario).
+- Límite de autenticaciones fallidas del endpoint SOAP (diciembre 2026, `sepe\throttle`): se cuenta por dirección + usuario (5) y por dirección (20), con bloqueo de 15 min; todo configurable. Nunca se bloquea un usuario por sí solo, porque un tercero podría dejar fuera a la administración fallando a propósito. Riesgo aceptado: un ataque repartido entre muchas direcciones no se frena de forma global. Detalle en `docs/ws.md`.
+- El paso de upgrade del límite es 2026122400 y va detrás de la línea base 2026112200 en `db/upgrade.php`.
 - Tests con atributos `#[CoversClass]` (PHPUnit 11) para evitar avisos de deprecación con `--fail-on-warning`.
 
 ## Bloqueos / limitaciones del entorno
@@ -79,6 +80,9 @@ La CI de GitHub había fallado en todos los pushes de los hitos 1–6 y no se ha
 
 Lecciones: la CI es la puerta de cada hito; probar en las dos familias de BD; instalar con depuración de desarrollador.
 
+## Pasos de upgrade colapsados (versión 2026112300)
+Los pasos de desarrollo 2026110401–2026112200 se han eliminado de `db/upgrade.php`: `db/install.xml` y `db/install.php` describen el esquema y los datos completos de la versión 2026112200, que es la base. Un sitio con una versión previa a esa base se rechaza con un error claro y sin modificar nada. Para conservar los datos debe pasar antes por la versión 2026112200 (commit `ec61c44`, que aún contiene los pasos); desinstalar y reinstalar también funciona, pero borra los datos del plugin. Verificado en Moodle 5.3.2+ con PostgreSQL 17 y MariaDB 11.4: la instalación limpia y la actualización por la base desde 2026110400, 2026110406 y 2026110409 dan el mismo esquema, perfiles, causas y permisos del rol de inspector. En PostgreSQL, además: los datos se conservan tras el rechazo y tras el paso por la base. Test: `tests/upgrade_test.php`.
+
 ## Causas de baja (R-2.1.11, versión 2026122401)
 - `withdrawals.php`: lista las bajas de una acción (personas cuyo último evento de matrícula es una baja) y permite asignar, cambiar o quitar la causa. La causa sale en el informe (con número y % por causa), el CSV y el XML; antes no salía en ninguno.
 - **Permisos**: se reutiliza `local/customreport:manage` para escribir, sin crear otra capacidad. Tutores e inspector ven la lista en solo lectura, sin formulario, y un POST suyo se rechaza.
@@ -89,8 +93,7 @@ Lecciones: la CI es la puerta de cada hito; probar en las dos familias de BD; in
 - Verificado en navegador (administrador, tutor, inspector y alumno; sesskey incorrecta; axe-core WCAG 2.1 A/AA sin incidencias en esta página) y actualización desde 2026112200.
 
 ## Pendiente (no bloqueante)
-- Pasos de upgrade 2026110401–07: se mantienen porque la rama ya se ha instalado; colapsarlos solo antes de la primera versión publicada.
-- Importar respuestas de mod_feedback a campos de perfil; mostrar en el informe las fechas de altas y modificaciones y su desglose por módulo (R-2.1.11); aviso automático al tutor; relleno retroactivo (backfill) de uso; limitación de intentos en el endpoint SOAP; auditoría de accesibilidad automatizada.
+- Importar respuestas de mod_feedback a campos de perfil; mostrar en el informe las fechas de altas y modificaciones y su desglose por módulo (R-2.1.11); aviso automático al tutor; relleno retroactivo (backfill) de uso; auditoría de accesibilidad automatizada.
 - TODO-NORMATIVA R-TN-1…R-TN-9 en docs/REQUISITOS.md.
 
 ## Siguiente paso

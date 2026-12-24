@@ -14,6 +14,12 @@
 
 Requisitos / Requirements: Moodle 5.3, PHP 8.3/8.4 (64 bit, `sodium`), `max_input_vars` ≥ 5000, PostgreSQL 17+ / MariaDB 11.4+ / MySQL 8.4+.
 
+### Actualizar desde versiones de desarrollo / Upgrading from development versions
+
+ES: se puede actualizar directamente desde la versión 2026112200 o posterior. Las versiones anteriores se rechazan sin modificar nada. Para conservar los datos: 1) instale el código del commit `ec61c44` (versión 2026112200) y ejecute la actualización; 2) instale esta versión y vuelva a actualizar. Desinstalar y reinstalar también funciona, pero **borra todos los datos del plugin**.
+
+EN: direct upgrades work from version 2026112200 onwards. Earlier versions are rejected and nothing is changed. To keep the data: 1) install the code of commit `ec61c44` (version 2026112200) and run the upgrade; 2) install this version and upgrade again. Uninstalling and reinstalling also works, but it **deletes all the plugin data**.
+
 ## Configuración del perfil SEPE/SCE / SEPE/SCE profile setup
 
 ES: 1) *Administración → Plugins locales → Asistente de campos de perfil*: crear campos de alumnado y tutores. 2) En cada curso, *Configuración de la acción formativa*: perfil `SEPE/SCE — Orden TMS/369/2019`, códigos, fechas, módulos/UF y rol evaluativo de las actividades. 3) *Servicio web de seguimiento*: crear credenciales para la administración y comunicar la URL del endpoint. 4) *Panel de cumplimiento* revisa todo lo verificable. Pesos (0,30/0,70), nota mínima y convocatorias se editan importando/exportando el perfil JSON. Durante la acción, asigne la causa de cada baja en *Bajas* (enlace en la configuración de la acción y en el informe).
