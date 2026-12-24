@@ -107,4 +107,25 @@ class access {
         }
         return self::can_view_groups($context) && in_array($userid, self::visible_learners($action), true);
     }
+
+    /**
+     * Whether the groups of a course let the current user see another user: always, unless the course has separate groups
+     * and they have none in common.
+     *
+     * @param int $courseid
+     * @param int $userid
+     * @return bool
+     */
+    public static function shares_groups(int $courseid, int $userid): bool {
+        global $USER;
+        $context = \context_course::instance($courseid);
+        if (self::is_admin_reader() || has_capability('moodle/site:accessallgroups', $context)) {
+            return true;
+        }
+        if (groups_get_course_groupmode(get_course($courseid)) != SEPARATEGROUPS) {
+            return true;
+        }
+        $mine = groups_get_all_groups($courseid, $USER->id);
+        return (bool) array_intersect_key($mine, groups_get_all_groups($courseid, $userid));
+    }
 }

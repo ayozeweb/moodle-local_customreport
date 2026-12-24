@@ -24,6 +24,8 @@
 
 namespace local_customreport\sepe;
 
+use local_customreport\local\participants;
+
 /**
  * Parsing and control letter calculation for DNI/NIE documents.
  */
@@ -49,6 +51,34 @@ class identity {
             return null;
         }
         return self::LETTERS[(int) $number % 23];
+    }
+
+    /**
+     * Store the documents found in the ID number of the learners and tutors of the training actions, and only them.
+     *
+     * @return int Number of documents stored.
+     */
+    public static function import(): int {
+        global $DB;
+        $count = 0;
+        foreach (array_chunk(participants::with_identity(), 1000) as $ids) {
+            foreach ($DB->get_records_list('user', 'id', $ids, '', 'id, idnumber, deleted') as $user) {
+                $parsed = $user->deleted ? null : self::parse($user->idnumber);
+                if (!$parsed) {
+                    continue;
+                }
+                $record = (object) ['userid' => $user->id, 'doctype' => $parsed['type'], 'docnumber' => $parsed['number'],
+                    'docletter' => $parsed['letter'], 'timemodified' => time()];
+                if ($existing = $DB->get_record('local_customreport_idoc', ['userid' => $user->id])) {
+                    $record->id = $existing->id;
+                    $DB->update_record('local_customreport_idoc', $record);
+                } else {
+                    $DB->insert_record('local_customreport_idoc', $record);
+                }
+                $count++;
+            }
+        }
+        return $count;
     }
 
     /**

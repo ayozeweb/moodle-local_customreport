@@ -44,6 +44,8 @@ class purge_deferred extends \core\task\scheduled_task {
      */
     public function execute(): void {
         provider::purge_deferred();
+        $deleted = \local_customreport\local\participants::purge_others();
+        mtrace("local_customreport: $deleted identity documents of people outside the training actions deleted.");
         $deleted = \local_customreport\sepe\store::purge_log();
         mtrace("local_customreport: $deleted web service log rows deleted.");
         $deleted = \local_customreport\sepe\throttle::purge();

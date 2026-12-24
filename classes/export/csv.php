@@ -64,11 +64,24 @@ class csv {
         $out = fopen('php://temp', 'r+');
         fputcsv($out, array_map(fn($c) => get_string('col_' . $definitions[$c][0], 'local_customreport'), $names), ';', '"', '\\');
         foreach ($data['learners'] as $learner) {
-            fputcsv($out, array_map(fn($c) => $definitions[$c][1]($learner), $names), ';', '"', '\\');
+            fputcsv($out, self::safe(array_map(fn($c) => $definitions[$c][1]($learner), $names)), ';', '"', '\\');
         }
         rewind($out);
         $csv = stream_get_contents($out);
         fclose($out);
         return "\xEF\xBB\xBF" . $csv;
+    }
+
+    /**
+     * Stop spreadsheets from running a text as a formula (a learner may choose a name that starts with "=").
+     *
+     * @param array $row
+     * @return array
+     */
+    public static function safe(array $row): array {
+        return array_map(
+            fn($v) => is_string($v) && preg_match('/^\s*[=+\-@]./su', $v) && !is_numeric($v) ? "'" . $v : $v,
+            $row
+        );
     }
 }

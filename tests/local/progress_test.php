@@ -149,4 +149,25 @@ final class progress_test extends \advanced_testcase {
         $this->setUser($student);
         $this->assertSame([], progress::get_user_progress($course->id, $student->id));
     }
+
+    /**
+     * With separate groups a tutor only gets the progress of the learners of the own groups.
+     */
+    public function test_api_separate_groups(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $data = $this->build();
+        $g = $this->getDataGenerator();
+        $courseid = $data['course']->id;
+        progress_calculator::update_course($courseid);
+        $DB->set_field('course', 'groupmode', SEPARATEGROUPS, ['id' => $courseid]);
+        rebuild_course_cache($courseid, true);
+        $tutor = $g->create_and_enrol($data['course'], 'teacher');
+        $group = $g->create_group(['courseid' => $courseid]);
+        groups_add_member($group->id, $tutor->id);
+        groups_add_member($group->id, $data['student']->id);
+        $this->setUser($tutor);
+        $this->assertTrue(progress::can_view($courseid, $data['student']->id));
+        $this->assertFalse(progress::can_view($courseid, $data['other']->id));
+    }
 }

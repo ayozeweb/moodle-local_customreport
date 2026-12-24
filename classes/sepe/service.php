@@ -53,6 +53,25 @@ class service {
     /** @var string Client address. */
     private $remoteaddr = '';
 
+    /** @var bool Whether the credentials of the request are correct. */
+    private $authenticated = false;
+
+    /** @var \DOMDocument|null Request, once parsed. */
+    private $request = null;
+
+    /** @var string Competent administration that sends the request. It only reaches its own centre data and actions. */
+    private $authority = '';
+
+    /**
+     * Whether the service is enabled (it is until the administrator saves the setting).
+     *
+     * @return bool
+     */
+    private static function is_enabled(): bool {
+        $enabled = get_config('local_customreport', 'ws_enabled');
+        return $enabled === false || (bool) $enabled;
+    }
+
     /**
      * Handle a request.
      *
@@ -66,15 +85,20 @@ class service {
         $service->now = $now ?? time();
         $service->remoteaddr = $remoteaddr;
         $result = $service->process($xml);
-        store::log(
-            $result['operation'],
-            $result['username'],
-            $remoteaddr,
-            $result['returncode'],
-            $xml,
-            $result['body'],
-            $service->now
-        );
+        if ($service->authenticated) {
+            store::log(
+                $result['operation'],
+                $result['username'],
+                $remoteaddr,
+                $result['returncode'],
+                store::redact($service->request),
+                $result['body'],
+                $service->now
+            );
+        } else if (self::is_enabled()) {
+            // Anybody can send these: keep a trace, never the content.
+            store::log_refused($result['operation'], $result['username'], $remoteaddr, $result['returncode'], $service->now);
+        }
         unset($result['username']);
         return $result;
     }
@@ -104,6 +128,10 @@ class service {
         ) {
             return $fail('?', '', 'Malformed SOAP envelope');
         }
+        if ($doc->doctype !== null) {
+            // The check on the raw text does not see a DTD in other encodings, such as UTF-16.
+            return $fail('?', '', 'DTD not allowed');
+        }
         $bodies = $doc->getElementsByTagNameNS(wsdl::NS_SOAP, 'Body');
         $request = null;
         if ($bodies->length) {
@@ -119,8 +147,7 @@ class service {
         }
         $operation = $request->localName;
 
-        $enabled = get_config('local_customreport', 'ws_enabled');
-        if ($enabled !== false && !$enabled) {
+        if (!self::is_enabled()) {
             return $this->respond($operation, '', -2, null, []);
         }
         $token = security::read_token($doc);
@@ -128,6 +155,9 @@ class service {
         if (!$cred) {
             return $this->fault($operation, $token['username'] ?? '', 'FailedAuthentication', -1, 'wsse:FailedAuthentication');
         }
+        $this->authenticated = true;
+        $this->request = $doc;
+        $this->authority = $cred->authority;
         try {
             [$code, $label, $nodes] = $this->{self::OPERATIONS[$operation][2]}($request);
         } catch (\Throwable $e) {
@@ -180,10 +210,10 @@ class service {
         if ($error !== null) {
             return [2, $error, $el ? [$el] : []];
         }
-        if ($DB->record_exists('local_customreport_wsaction', [])) {
+        if ($DB->record_exists('local_customreport_wsaction', ['authority' => $this->authority])) {
             return [1, null, [$el]];
         }
-        store::save_center($el);
+        store::save_center($el, $this->authority);
         return [0, null, [$el]];
     }
 
@@ -194,7 +224,7 @@ class service {
      * @return array
      */
     private function get_center(\DOMElement $request): array {
-        $center = store::get_center();
+        $center = store::get_center($this->authority);
         if (!$center) {
             return [-1, 'CENTRO_NO_CREADO', []];
         }
@@ -232,13 +262,13 @@ class service {
         if ($semantic !== null) {
             return [2, $semantic, [$el]];
         }
-        if (!store::get_center()) {
+        if (!store::get_center($this->authority)) {
             return [-1, 'CENTRO_NO_CREADO', [$el]];
         }
-        if (store::get_action($text('ID_ACCION/ORIGEN_ACCION'), $text('ID_ACCION/CODIGO_ACCION'))) {
+        if (store::get_action($this->authority, $text('ID_ACCION/ORIGEN_ACCION'), $text('ID_ACCION/CODIGO_ACCION'))) {
             return [1, null, [$el]];
         }
-        $ws = store::save_action($el, $this->now);
+        $ws = store::save_action($el, $this->authority, $this->now);
         return [0, null, [builder::build($ws, $this->now)->documentElement]];
     }
 
@@ -278,7 +308,11 @@ class service {
             return [2, $error, []];
         }
         $xp = new \DOMXPath($el->ownerDocument);
-        $ws = store::get_action($xp->evaluate('string(ORIGEN_ACCION)', $el), $xp->evaluate('string(CODIGO_ACCION)', $el));
+        $ws = store::get_action(
+            $this->authority,
+            $xp->evaluate('string(ORIGEN_ACCION)', $el),
+            $xp->evaluate('string(CODIGO_ACCION)', $el)
+        );
         if (!$ws) {
             return [1, null, []];
         }
@@ -294,7 +328,7 @@ class service {
     private function list_actions(\DOMElement $request): array {
         $doc = new \DOMDocument();
         $nodes = [];
-        foreach (store::started_actions($this->now) as $ws) {
+        foreach (store::started_actions($this->authority, $this->now) as $ws) {
             $id = $doc->createElementNS(wsdl::NS_ENTSAL, 'entsal:ID_ACCION');
             $id->appendChild($doc->createElement('ORIGEN_ACCION', $ws->origin));
             $id->appendChild($doc->createElement('CODIGO_ACCION', htmlspecialchars(str_pad($ws->code, 30), ENT_XML1)));
@@ -317,7 +351,11 @@ class service {
             return [2, $error, []];
         }
         $xp = new \DOMXPath($el->ownerDocument);
-        $ws = store::get_action($xp->evaluate('string(ORIGEN_ACCION)', $el), $xp->evaluate('string(CODIGO_ACCION)', $el));
+        $ws = store::get_action(
+            $this->authority,
+            $xp->evaluate('string(ORIGEN_ACCION)', $el),
+            $xp->evaluate('string(CODIGO_ACCION)', $el)
+        );
         if (!$ws) {
             return [1, null, []];
         }

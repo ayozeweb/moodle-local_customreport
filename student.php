@@ -24,6 +24,9 @@
 
 require_once(__DIR__ . '/../../config.php');
 
+use local_customreport\event\report_exported;
+use local_customreport\event\report_viewed;
+use local_customreport\export\csv;
 use local_customreport\local\access;
 use local_customreport\local\action_manager;
 use local_customreport\local\branding;
@@ -88,9 +91,10 @@ if ($format === 'csv') {
     $header = ['code', 'name', 'hours', 'done', 'percent', 'processavg', 'final', 'score', 'call', 'time', 'result'];
     fputcsv($out, $header, ';', '"', '\\');
     foreach ($rows as $row) {
-        fputcsv($out, array_values($row), ';', '"', '\\');
+        fputcsv($out, csv::safe(array_values($row)), ';', '"', '\\');
     }
     rewind($out);
+    report_exported::log($action, 'student', 'csv', $userid);
     send_file(
         "\xEF\xBB\xBF" . stream_get_contents($out),
         clean_filename('student-' . $userid . '.csv'),
@@ -109,6 +113,7 @@ $PAGE->set_context($context);
 $PAGE->set_pagelayout($print ? 'print' : 'report');
 $PAGE->set_title(get_string('studentreport', 'local_customreport'));
 $PAGE->set_heading($course->fullname);
+report_viewed::log($action, 'student', $print ? 'print' : 'html', $userid);
 echo $OUTPUT->header();
 if (!$print) {
     echo $OUTPUT->heading(get_string('studentreport', 'local_customreport'));

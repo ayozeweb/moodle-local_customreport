@@ -59,5 +59,42 @@ function xmldb_local_customreport_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026122400, 'local', 'customreport');
     }
 
+    if ($oldversion < 2026122402) {
+        $dbman = $DB->get_manager();
+        // Each administration only reaches its own centre data and actions, optionally from given addresses.
+        $field = new xmldb_field('allowedips', XMLDB_TYPE_TEXT, null, null, null, null, null, 'passwordhash');
+        $table = new xmldb_table('local_customreport_wscred');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        // What was received before has an owner only when there is no doubt: a single administration.
+        $authorities = $DB->get_fieldset_sql('SELECT DISTINCT authority FROM {local_customreport_wscred}');
+        $field = new xmldb_field('authority', XMLDB_TYPE_CHAR, '100', null, null, null, null, 'id');
+        foreach (['local_customreport_wscenter', 'local_customreport_wsaction'] as $name) {
+            $table = new xmldb_table($name);
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+                if (count($authorities) === 1) {
+                    $DB->set_field($name, 'authority', reset($authorities));
+                }
+            }
+        }
+        $table = new xmldb_table('local_customreport_wsaction');
+        $dbman->drop_key($table, new xmldb_key('actionkey', XMLDB_KEY_UNIQUE, ['origin', 'code']));
+        $dbman->add_key($table, new xmldb_key('actionkey', XMLDB_KEY_UNIQUE, ['authority', 'origin', 'code']));
+
+        // Requests logged so far may hold passwords in clear text.
+        $rows = $DB->get_recordset('local_customreport_wslog', null, '', 'id, request');
+        foreach ($rows as $row) {
+            $request = \local_customreport\sepe\store::redact_text((string) $row->request);
+            $DB->set_field('local_customreport_wslog', 'request', $request, ['id' => $row->id]);
+        }
+        $rows->close();
+
+        // The inspector role no longer inherits write capabilities.
+        \local_customreport\local\inspector_role::ensure();
+        upgrade_plugin_savepoint(true, 2026122402, 'local', 'customreport');
+    }
+
     return true;
 }

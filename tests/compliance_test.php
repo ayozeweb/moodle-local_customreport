@@ -102,6 +102,8 @@ final class compliance_test extends \advanced_testcase {
         security::save_credential('SEPE', 'sepe', 's3cret-pass');
         \local_customreport\sepe\service::handle(file_get_contents(__DIR__ . '/fixtures/ws/crearCentro.xml'), '');
         $this->assertSame(compliance::OK, compliance::endpoint()['status']);
+        \local_customreport\sepe\service::handle(file_get_contents(__DIR__ . '/fixtures/ws/crearAccion.xml'), '');
+        $this->assertSame(compliance::WARNING, compliance::endpoint()['status']);
         set_config('ws_enabled', 0, 'local_customreport');
         $this->assertSame(compliance::ERROR, compliance::endpoint()['status']);
         $CFG->wwwroot = 'http://example.com';
@@ -129,5 +131,26 @@ final class compliance_test extends \advanced_testcase {
         foreach ($all as $check) {
             $this->assertMatchesRegularExpression('/^R-/', $check['ref']);
         }
+    }
+
+    /**
+     * Only the policy selected in the settings counts as consent.
+     */
+    public function test_consent(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $CFG->sitepolicyhandler = 'tool_policy';
+        $this->assertSame(compliance::WARNING, compliance::consent()['status']);
+        $form = \tool_policy\api::form_policydoc_data(new \tool_policy\policy_version(0));
+        $form->name = 'Tracking';
+        foreach (['summary_editor', 'content_editor'] as $field) {
+            $form->$field = ['text' => 'Text', 'format' => FORMAT_HTML, 'itemid' => 0];
+        }
+        $policy = \tool_policy\api::form_policydoc_add($form);
+        \tool_policy\api::make_current($policy->get('id'));
+        $this->assertSame(compliance::WARNING, compliance::consent()['status']);
+        set_config('consentpolicyid', $policy->get('policyid'), 'local_customreport');
+        $this->assertSame(compliance::OK, compliance::consent()['status']);
     }
 }

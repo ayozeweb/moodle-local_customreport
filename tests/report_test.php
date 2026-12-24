@@ -227,6 +227,17 @@ final class report_test extends \advanced_testcase {
         $check = new check\inspector_readonly();
         $this->assertSame(\core\check\result::OK, $check->get_result()->get_status());
 
+        // Nothing that every user may do is inherited, except on the own account.
+        $user = $this->getDataGenerator()->create_user();
+        role_assign($roleid, $user->id, \context_system::instance());
+        $this->setUser($user);
+        $this->assertFalse(has_capability('moodle/site:sendmessage', \context_system::instance()));
+        $this->assertFalse(has_capability('moodle/webservice:createmobiletoken', \context_system::instance()));
+        $this->assertTrue(has_capability('moodle/user:changeownpassword', \context_system::instance()));
+        $this->assertTrue(has_capability('local/customreport:viewallreports', \context_system::instance()));
+        unassign_capability('moodle/site:sendmessage', $roleid);
+        $this->assertSame(['moodle/site:sendmessage' => 'inherited'], inspector_role::find_violations());
+
         assign_capability('moodle/course:update', CAP_ALLOW, $roleid, \context_system::instance()->id, true);
         assign_capability('moodle/site:config', CAP_ALLOW, $roleid, \context_system::instance()->id, true);
         $violations = inspector_role::find_violations();
@@ -288,5 +299,45 @@ final class report_test extends \advanced_testcase {
         $g->create_group_member(['groupid' => $group->id, 'userid' => $d['ana']->id]);
         $g->create_group_member(['groupid' => $group->id, 'userid' => $tutor->id]);
         $this->assertSame([(int) $d['ana']->id], access::visible_learners($d['action']));
+    }
+
+    /**
+     * Texts that a spreadsheet would run as formulas are neutralised; numbers and dashes stay.
+     */
+    public function test_csv_formulas(): void {
+        $this->assertSame(
+            ["'=1+1", "'@SUM(A1)", "'+a", "'-a", "' =1", 'Ana', '-', '-3.5', 7, ''],
+            csv::safe(['=1+1', '@SUM(A1)', '+a', '-a', ' =1', 'Ana', '-', '-3.5', 7, ''])
+        );
+    }
+
+    /**
+     * Views and downloads leave a trace in the log, which does not count as activity of the reader.
+     */
+    public function test_events(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $user = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        action_manager::save((object) ['courseid' => $course->id, 'groupid' => 0]);
+        $action = action_manager::get($course->id);
+        $this->setAdminUser();
+        $sink = $this->redirectEvents();
+        event\report_viewed::log($action, 'followup');
+        event\report_exported::log($action, 'student', 'csv', $user->id);
+        [$viewed, $exported] = $sink->get_events();
+        $this->assertStringContainsString('report.php', $viewed->get_url()->out(false));
+        $this->assertStringContainsString('userid=' . $user->id, $exported->get_url()->out(false));
+        $this->assertSame((int) $user->id, (int) $exported->relateduserid);
+        $this->assertStringContainsString('csv', $exported->get_description());
+        $this->assertSame(\core\event\base::LEVEL_OTHER, $viewed->edulevel);
+        $this->assertNotEmpty($viewed::get_name());
+
+        event\identity_documents_imported::create(['other' => ['count' => 3]])->trigger();
+        event\ws_credential_saved::create(['objectid' => 1, 'other' => ['username' => 'sepe']])->trigger();
+        event\ws_credential_deleted::create(['objectid' => 1, 'other' => ['username' => 'sepe']])->trigger();
+        foreach (array_slice($sink->get_events(), 2) as $event) {
+            $this->assertStringContainsString('wsadmin.php', $event->get_url()->out(false));
+            $this->assertStringNotContainsString('[[', $event::get_name() . $event->get_description());
+        }
     }
 }

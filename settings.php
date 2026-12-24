@@ -57,6 +57,22 @@ if ($hassiteconfig) {
         PARAM_INT
     ));
 
+    $policies = [0 => get_string('none')];
+    if ($ADMIN->fulltree && class_exists('\tool_policy\api')) {
+        foreach (\tool_policy\api::list_policies() as $policy) {
+            if ($policy->currentversion) {
+                $policies[$policy->id] = format_string($policy->currentversion->name);
+            }
+        }
+    }
+    $settings->add(new admin_setting_configselect(
+        'local_customreport/consentpolicyid',
+        get_string('consentpolicyid', 'local_customreport'),
+        get_string('consentpolicyid_desc', 'local_customreport'),
+        0,
+        $policies
+    ));
+
     // Follow-up web service.
     $settings->add(new admin_setting_configcheckbox(
         'local_customreport/ws_enabled',

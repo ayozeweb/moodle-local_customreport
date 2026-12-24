@@ -25,6 +25,9 @@
 require_once(__DIR__ . '/../../config.php');
 require_once($CFG->libdir . '/adminlib.php');
 
+use local_customreport\event\identity_documents_imported;
+use local_customreport\event\ws_credential_deleted;
+use local_customreport\event\ws_credential_saved;
 use local_customreport\sepe\identity;
 use local_customreport\sepe\security;
 use local_customreport\sepe\store;
@@ -35,43 +38,45 @@ admin_externalpage_setup('local_customreport_wsadmin');
 $url = new moodle_url('/local/customreport/wsadmin.php');
 $endpoint = new moodle_url('/local/customreport/ws/seguimiento.php');
 
-if (optional_param('addcred', 0, PARAM_BOOL) && confirm_sesskey()) {
+// Changes only by POST, so that neither passwords nor actions travel in an address.
+$post = data_submitted() && confirm_sesskey();
+
+if ($post && optional_param('addcred', 0, PARAM_BOOL)) {
     $username = required_param('username', PARAM_ALPHANUMEXT);
     $password = required_param('password', PARAM_RAW);
-    if (strlen($password) >= 12) {
-        security::save_credential(required_param('authority', PARAM_TEXT), $username, $password);
-        redirect($url, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
+    $allowedips = security::clean_addresses(optional_param('allowedips', '', PARAM_RAW_TRIMMED));
+    $error = strlen($password) < 12 ? 'ws_passwordshort' : ($allowedips === null ? 'ws_allowedips_invalid' : '');
+    if ($error) {
+        redirect($url, get_string($error, 'local_customreport'), null, \core\output\notification::NOTIFY_ERROR);
     }
-    redirect($url, get_string('ws_passwordshort', 'local_customreport'), null, \core\output\notification::NOTIFY_ERROR);
+    $id = security::save_credential(required_param('authority', PARAM_TEXT), $username, $password, $allowedips);
+    ws_credential_saved::create(['objectid' => $id, 'other' => ['username' => $username]])->trigger();
+    redirect($url, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
-if (($id = optional_param('delcred', 0, PARAM_INT)) && confirm_sesskey()) {
+if ($post && ($id = optional_param('delcred', 0, PARAM_INT))) {
+    $cred = $DB->get_record('local_customreport_wscred', ['id' => $id], '*', MUST_EXIST);
     $DB->delete_records('local_customreport_wscred', ['id' => $id]);
+    ws_credential_deleted::create(['objectid' => $id, 'other' => ['username' => $cred->username]])->trigger();
     redirect($url);
 }
-if (($id = optional_param('unblock', 0, PARAM_INT)) && confirm_sesskey()) {
+if ($post && ($id = optional_param('unblock', 0, PARAM_INT))) {
     throttle::unblock($id);
     redirect($url, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
-if (($wsid = optional_param('link', 0, PARAM_INT)) && confirm_sesskey()) {
-    $DB->set_field('local_customreport_wsaction', 'actionid', optional_param('actionid', 0, PARAM_INT), ['id' => $wsid]);
+if ($post && ($wsid = optional_param('link', 0, PARAM_INT))) {
+    $actionid = optional_param('actionid', 0, PARAM_INT);
+    if ($actionid) {
+        $DB->get_record('local_customreport_action', ['id' => $actionid], 'id', MUST_EXIST);
+    }
+    if (!store::link_action($wsid, $actionid, optional_param('authority', '', PARAM_TEXT))) {
+        $message = get_string('ws_actionduplicated', 'local_customreport');
+        redirect($url, $message, null, \core\output\notification::NOTIFY_ERROR);
+    }
     redirect($url, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
-if (optional_param('importdocs', 0, PARAM_BOOL) && confirm_sesskey()) {
-    $count = 0;
-    foreach ($DB->get_records_select('user', "idnumber <> '' AND deleted = 0", [], '', 'id, idnumber') as $user) {
-        $parsed = identity::parse($user->idnumber);
-        if ($parsed) {
-            $record = (object) ['userid' => $user->id, 'doctype' => $parsed['type'], 'docnumber' => $parsed['number'],
-                'docletter' => $parsed['letter'], 'timemodified' => time()];
-            if ($existing = $DB->get_record('local_customreport_idoc', ['userid' => $user->id])) {
-                $record->id = $existing->id;
-                $DB->update_record('local_customreport_idoc', $record);
-            } else {
-                $DB->insert_record('local_customreport_idoc', $record);
-            }
-            $count++;
-        }
-    }
+if ($post && optional_param('importdocs', 0, PARAM_BOOL)) {
+    $count = identity::import();
+    identity_documents_imported::create(['other' => ['count' => $count]])->trigger();
     redirect(
         $url,
         get_string('ws_docsimported', 'local_customreport', $count),
@@ -88,10 +93,13 @@ echo html_writer::tag('p', get_string('ws_endpoint', 'local_customreport') . ': 
 
 echo $OUTPUT->heading(get_string('ws_credentials', 'local_customreport'), 3);
 $table = new html_table();
-$table->head = [get_string('authority', 'local_customreport'), get_string('username'), get_string('lastaccess'), ''];
+$table->head = [get_string('authority', 'local_customreport'), get_string('username'),
+    get_string('ws_allowedips', 'local_customreport'), get_string('lastaccess'), get_string('actions')];
 foreach ($DB->get_records('local_customreport_wscred', null, 'authority') as $cred) {
-    $table->data[] = [s($cred->authority), s($cred->username), $cred->lastused ? userdate($cred->lastused) : get_string('never'),
-        html_writer::link(new moodle_url($url, ['delcred' => $cred->id, 'sesskey' => sesskey()]), get_string('delete'))];
+    $table->data[] = [s($cred->authority), s($cred->username),
+        s(str_replace("\n", ', ', (string) $cred->allowedips)) ?: get_string('ws_anyaddress', 'local_customreport'),
+        $cred->lastused ? userdate($cred->lastused) : get_string('never'),
+        $OUTPUT->single_button(new moodle_url($url, ['delcred' => $cred->id]), get_string('delete'), 'post')];
 }
 echo html_writer::table($table);
 echo html_writer::start_tag('form', ['method' => 'post', 'action' => $url->out(false), 'class' => 'mb-4']);
@@ -103,7 +111,12 @@ foreach (['authority' => 'text', 'username' => 'text', 'password' => 'password']
     echo html_writer::empty_tag('input', ['type' => $type, 'name' => $name, 'id' => 'cr-' . $name, 'required' => 'required',
         'class' => 'mr-3', 'autocomplete' => 'off']);
 }
+$label = get_string('ws_allowedips', 'local_customreport');
+echo html_writer::tag('label', $label, ['for' => 'cr-allowedips', 'class' => 'mr-2']);
+echo html_writer::tag('textarea', '', ['name' => 'allowedips', 'id' => 'cr-allowedips', 'rows' => 2, 'class' => 'mr-3',
+    'aria-describedby' => 'cr-allowedips-help']);
 echo html_writer::empty_tag('input', ['type' => 'submit', 'class' => 'btn btn-primary', 'value' => get_string('add')]);
+echo html_writer::tag('p', get_string('ws_allowedips_help', 'local_customreport'), ['id' => 'cr-allowedips-help']);
 echo html_writer::end_tag('form');
 
 echo $OUTPUT->heading(get_string('ws_blocks', 'local_customreport'), 3);
@@ -137,15 +150,25 @@ if ($center) {
 }
 
 echo $OUTPUT->heading(get_string('ws_actions', 'local_customreport'), 3);
+echo html_writer::tag('p', get_string('ws_actions_help', 'local_customreport'));
+$authorities = $DB->get_records_menu('local_customreport_wscred', null, 'authority', 'DISTINCT authority, authority AS a');
 $actions = $DB->get_records_menu('local_customreport_action', null, 'actioncode', 'id, actioncode');
 $table = new html_table();
-$table->head = [get_string('actioncode', 'local_customreport'), get_string('situation', 'local_customreport'),
+$table->head = [get_string('authority', 'local_customreport'), get_string('actioncode', 'local_customreport'),
+    get_string('situation', 'local_customreport'),
     get_string('startplanned', 'local_customreport'), get_string('endplanned', 'local_customreport'),
     get_string('ws_linkedaction', 'local_customreport')];
 foreach ($DB->get_records('local_customreport_wsaction', null, 'code') as $ws) {
     $form = html_writer::start_tag('form', ['method' => 'post', 'action' => $url->out(false)]) .
         html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]) .
         html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'link', 'value' => $ws->id]) .
+        html_writer::select(
+            $authorities + ($ws->authority === null ? [] : [$ws->authority => $ws->authority]),
+            'authority',
+            $ws->authority ?? '',
+            ['' => '-'],
+            ['aria-label' => get_string('authority', 'local_customreport')]
+        ) .
         html_writer::select(
             [0 => '-'] + $actions,
             'actionid',
@@ -155,7 +178,12 @@ foreach ($DB->get_records('local_customreport_wsaction', null, 'code') as $ws) {
         ) .
         html_writer::empty_tag('input', ['type' => 'submit', 'class' => 'btn btn-secondary ml-2',
             'value' => get_string('savechanges')]) . html_writer::end_tag('form');
-    $table->data[] = [s($ws->code), (int) $ws->situation, $ws->startdate ? userdate($ws->startdate) : '',
+    // Only a hint: nothing is sent until a manager saves the link.
+    $suggested = $ws->actionid ? false : array_search($ws->code, $actions);
+    if ($suggested !== false) {
+        $form .= html_writer::tag('p', get_string('ws_suggestedaction', 'local_customreport', s($ws->code)));
+    }
+    $table->data[] = [s($ws->authority ?? '-'), s($ws->code), (int) $ws->situation, $ws->startdate ? userdate($ws->startdate) : '',
         $ws->enddate ? userdate($ws->enddate) : '', $form];
 }
 echo html_writer::table($table);
