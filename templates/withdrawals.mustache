@@ -1,0 +1,88 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_customreport/withdrawals
+
+    Withdrawals of a training action, with a cause selector for users who can edit.
+
+    Context variables required for this template:
+    * actionname - Action name
+    * url - Form target
+    * sesskey - Session key (empty when read only)
+    * canedit - Whether the causes can be changed
+    * pending - Number of withdrawals without cause
+    * haswithdrawals - Whether there are rows
+    * taskname - Name of the scheduled task that records the withdrawals
+    * withdrawals - Array of rows (userid, fullname, date, cause, options with value, name and selected)
+
+    Example context (json):
+    {
+        "actionname": "Action", "url": "https://example.com/local/customreport/withdrawals.php", "sesskey": "abc",
+        "canedit": true, "pending": 1, "haswithdrawals": true, "taskname": "Aggregate usage from the log",
+        "withdrawals": [{"userid": 5, "fullname": "Ana", "date": "04/11/2026, 10:00", "cause": "Not assigned",
+            "options": [{"value": 0, "name": "Not assigned", "selected": true},
+                {"value": 1, "name": "Work reasons", "selected": false}]}]
+    }
+}}
+<div class="local-customreport-withdrawals">
+    <h3>{{actionname}}</h3>
+    <p>{{#str}} withdrawalsintro, local_customreport {{/str}}</p>
+    {{^haswithdrawals}}
+    <p>{{#str}} nowithdrawals, local_customreport, {{taskname}} {{/str}}</p>
+    {{/haswithdrawals}}
+    {{#haswithdrawals}}
+    {{#pending}}<p><strong>{{#str}} causespending, local_customreport, {{pending}} {{/str}}</strong></p>{{/pending}}
+    {{#canedit}}
+    <form method="post" action="{{url}}">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <input type="hidden" name="save" value="1">
+    {{/canedit}}
+        <div class="table-responsive">
+        <table class="generaltable table">
+            <caption class="visually-hidden">{{#str}} withdrawals, local_customreport {{/str}}</caption>
+            <thead>
+                <tr>
+                    <th scope="col">{{#str}} col_fullname, local_customreport {{/str}}</th>
+                    <th scope="col">{{#str}} col_withdrawaldate, local_customreport {{/str}}</th>
+                    <th scope="col">{{#str}} col_withdrawalcause, local_customreport {{/str}}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{#withdrawals}}
+                <tr>
+                    <th scope="row">{{fullname}}</th>
+                    <td>{{date}}</td>
+                    <td>
+                        {{#canedit}}
+                        <label class="visually-hidden" for="cr-cause-{{userid}}">{{#str}} causefor, local_customreport, {{fullname}} {{/str}}</label>
+                        <select class="form-select" id="cr-cause-{{userid}}" name="cause[{{userid}}]">
+                            {{#options}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{name}}</option>{{/options}}
+                        </select>
+                        {{/canedit}}
+                        {{^canedit}}{{cause}}{{/canedit}}
+                    </td>
+                </tr>
+                {{/withdrawals}}
+            </tbody>
+        </table>
+        </div>
+    {{#canedit}}
+        <input type="submit" class="btn btn-primary" value="{{#str}} savechanges {{/str}}">
+    </form>
+    {{/canedit}}
+    {{/haswithdrawals}}
+</div>

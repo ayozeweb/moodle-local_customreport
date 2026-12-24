@@ -59,5 +59,13 @@ function xmldb_local_customreport_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026122400, 'local', 'customreport');
     }
 
+    if ($oldversion < 2026122401) {
+        // The CSV export includes the status, date and cause of the withdrawals.
+        $columns = ['status', 'withdrawaldate', 'withdrawalcause'];
+        \local_customreport\local\profile_manager::add_columns('sepe_sce_tms369', $columns, 4);
+        \local_customreport\local\profile_manager::add_columns('generico', $columns, 2);
+        upgrade_plugin_savepoint(true, 2026122401, 'local', 'customreport');
+    }
+
     return true;
 }

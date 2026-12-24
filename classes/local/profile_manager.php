@@ -227,6 +227,30 @@ class profile_manager {
     }
 
     /**
+     * Add report columns to a stored profile without touching the rest of its configuration, which the site may have
+     * customised.
+     *
+     * @param string $shortname
+     * @param string[] $columns
+     * @param int $version Version of the shipped profile that includes the columns.
+     */
+    public static function add_columns(string $shortname, array $columns, int $version): void {
+        global $DB;
+        $profile = self::get($shortname);
+        if (!$profile) {
+            return;
+        }
+        $profile->columns = array_values(array_unique(array_merge($profile->columns, $columns)));
+        $profile->version = max((int) $profile->version, $version);
+        $DB->update_record('local_customreport_profile', (object) [
+            'id' => $DB->get_field('local_customreport_profile', 'id', ['shortname' => $shortname], MUST_EXIST),
+            'version' => $profile->version,
+            'config' => json_encode($profile, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'timemodified' => time(),
+        ]);
+    }
+
+    /**
      * Get a decoded profile by shortname.
      *
      * @param string $shortname

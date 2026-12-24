@@ -24,6 +24,7 @@
 
 namespace local_customreport\report;
 
+use local_customreport\local\cause_manager;
 use local_customreport\local\profile_manager;
 use local_customreport\local\score_calculator;
 use local_customreport\local\structure_manager;
@@ -40,7 +41,7 @@ class followup {
      * @param int $from Start of the interval (0 = no limit).
      * @param int $to End of the interval (0 = no limit).
      * @param int $nodeid Module/unit filter (0 = whole action).
-     * @return array ['action', 'profile', 'filters', 'nodes', 'learners', 'summary', 'areas']
+     * @return array ['action', 'profile', 'filters', 'nodes', 'learners', 'summary', 'areas', 'causes']
      */
     public static function build(\stdClass $action, array $userids, int $from = 0, int $to = 0, int $nodeid = 0): array {
         global $DB;
@@ -63,6 +64,7 @@ class followup {
                     'participations' => 0, 'seconds' => 0, 'firstaccess' => 0, 'lastaccess' => 0, 'platformaccesses' => 0,
                     'total' => 0, 'done' => 0, 'percent' => 0.0, 'processavg' => null, 'final1' => null, 'final2' => null,
                     'score' => null, 'call' => null, 'passed' => false, 'status' => 'notstarted',
+                    'withdrawn' => 0, 'causecode' => '', 'causename' => '',
                     'nodes' => []];
             }
         }
@@ -137,6 +139,7 @@ class followup {
             'learners' => array_values($learners),
             'summary' => self::summary($learners, $nodes),
             'areas' => array_values($areas),
+            'causes' => self::cause_summary($learners),
         ];
     }
 
@@ -198,34 +201,52 @@ class followup {
     }
 
     /**
-     * Add started / completed / dropped status.
+     * Add started / completed / dropped status, with the date and cause of the withdrawals.
      *
      * @param array $learners
      * @param \stdClass $action
      */
     private static function add_status(array &$learners, \stdClass $action): void {
         global $DB;
-        [$insql, $params] = $DB->get_in_or_equal(array_keys($learners), SQL_PARAMS_NAMED);
-        $last = [];
-        $events = $DB->get_records_select(
-            'local_customreport_enrol',
-            "courseid = :courseid AND userid $insql",
-            $params + ['courseid' => $action->courseid],
-            'eventtime, id'
-        );
-        foreach ($events as $event) {
-            $last[$event->userid] = $event->eventtype;
-        }
+        $withdrawals = cause_manager::withdrawals((int) $action->courseid);
+        // Disabled causes are included: they can still be assigned to past withdrawals.
+        $causes = $DB->get_records('local_customreport_cause', null, '', 'id, code, name');
         foreach ($learners as $userid => &$learner) {
             $accessed = $learner['accesses'] > 0 || $learner['seconds'] > 0;
-            if (($last[$userid] ?? '') === 'delete') {
+            if (isset($withdrawals[$userid])) {
                 $learner['status'] = 'dropped';
+                $learner['withdrawn'] = (int) $withdrawals[$userid]->eventtime;
+                $cause = $causes[$withdrawals[$userid]->causeid] ?? null;
+                $learner['causecode'] = $cause->code ?? '';
+                $learner['causename'] = $cause ? cause_manager::format_name($cause->name) : '';
             } else if ($learner['total'] > 0 && $learner['done'] >= $learner['total']) {
                 $learner['status'] = 'completed';
             } else if ($accessed) {
                 $learner['status'] = 'started';
             }
         }
+    }
+
+    /**
+     * Number and percentage of withdrawals per cause (code '' = cause not assigned yet).
+     *
+     * @param array $learners
+     * @return array
+     */
+    private static function cause_summary(array $learners): array {
+        $dropped = array_filter($learners, fn($l) => $l['status'] === 'dropped');
+        $result = [];
+        foreach ($dropped as $learner) {
+            $code = $learner['causecode'];
+            $result[$code] = $result[$code] ?? ['code' => $code, 'name' => $learner['causename'], 'count' => 0];
+            $result[$code]['count']++;
+        }
+        foreach ($result as &$row) {
+            $row['percent'] = round(100 * $row['count'] / count($dropped), 1);
+        }
+        unset($row);
+        usort($result, fn($a, $b) => $b['count'] <=> $a['count'] ?: strcmp($a['code'], $b['code']));
+        return $result;
     }
 
     /**

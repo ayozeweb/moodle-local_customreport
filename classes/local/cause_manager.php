@@ -59,6 +59,16 @@ class cause_manager {
     }
 
     /**
+     * Name of a cause as plain text (multilang filters applied, not escaped).
+     *
+     * @param string $name
+     * @return string
+     */
+    public static function format_name(string $name): string {
+        return format_string($name, true, ['context' => \context_system::instance(), 'escape' => false]);
+    }
+
+    /**
      * Add a custom cause.
      *
      * @param string $code
@@ -75,21 +85,66 @@ class cause_manager {
     }
 
     /**
-     * Assign a cause to the latest withdrawal of a user in a course.
+     * Learners of a course whose latest enrolment event is a withdrawal. Someone who enrolled again is not included.
+     *
+     * @param int $courseid
+     * @return \stdClass[] userid => enrolment event (id, userid, eventtype, eventtime, causeid)
+     */
+    public static function withdrawals(int $courseid): array {
+        global $DB;
+        $last = [];
+        $events = $DB->get_recordset(
+            'local_customreport_enrol',
+            ['courseid' => $courseid],
+            'eventtime, id',
+            'id, userid, eventtype, eventtime, causeid'
+        );
+        foreach ($events as $event) {
+            $last[(int) $event->userid] = $event;
+        }
+        $events->close();
+        return array_filter($last, fn($event) => $event->eventtype === 'delete');
+    }
+
+    /**
+     * Assign, change or clear the cause of the current withdrawal of a learner.
      *
      * @param int $courseid
      * @param int $userid
-     * @param int $causeid
-     * @return bool False when the user has no withdrawal event.
+     * @param int $causeid 0 clears the cause.
+     * @return bool False when the user is not withdrawn or the cause cannot be used.
      */
     public static function assign(int $courseid, int $userid, int $causeid): bool {
+        return self::assign_many($courseid, [$userid => $causeid]) === [$userid];
+    }
+
+    /**
+     * Assign causes to the current withdrawals of several learners. Learners who are not withdrawn and causes that
+     * do not exist or are disabled are ignored; a disabled cause that is already assigned can be kept.
+     *
+     * @param int $courseid
+     * @param int[] $causes userid => cause id (0 clears the cause).
+     * @return int[] Ids of the learners whose cause was accepted.
+     */
+    public static function assign_many(int $courseid, array $causes): array {
         global $DB;
-        $rows = $DB->get_records('local_customreport_enrol', ['courseid' => $courseid, 'userid' => $userid,
-            'eventtype' => 'delete'], 'eventtime DESC, id DESC', 'id', 0, 1);
-        if (!$rows) {
-            return false;
+        $menu = self::get_menu();
+        $withdrawals = self::withdrawals($courseid);
+        $accepted = [];
+        foreach ($causes as $userid => $causeid) {
+            $event = $withdrawals[$userid] ?? null;
+            $causeid = (int) $causeid;
+            if (!$event) {
+                continue;
+            }
+            if ($causeid !== (int) $event->causeid) {
+                if ($causeid && !isset($menu[$causeid])) {
+                    continue;
+                }
+                $DB->set_field('local_customreport_enrol', 'causeid', $causeid, ['id' => $event->id]);
+            }
+            $accepted[] = (int) $userid;
         }
-        $DB->set_field('local_customreport_enrol', 'causeid', $causeid, ['id' => key($rows)]);
-        return true;
+        return $accepted;
     }
 }

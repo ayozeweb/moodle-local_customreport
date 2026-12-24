@@ -15,7 +15,7 @@ Referencias: OTMS = Orden TMS/369/2019; MD = Modelo de datos SEPE (nov. 2019); W
 | R-2.1.8 | Puntuación final 0,30·proceso + 0,70·prueba final (≥ 5), convocatoria 1.ª/2.ª, configurable | OTMS Anexo V.B | `local\score_calculator` (pesos, nota mínima y convocatorias del perfil normativo) | `score_calculator_test` | ✅ |
 | R-2.1.9 | % que superan cada módulo, todos y FCT | OTMS Anexo V.B | `followup::node_summary/summary` (superan cada módulo, todos y FCT) | `report_test::test_build` | ✅ |
 | R-2.1.10 | Perfil del alumnado y de tutores (campos de perfil + asistente + encuesta mod_feedback) | OTMS Anexo V.B / MD | `classes/local/profile_field_wizard.php`, `profilefields.php`; origen desde mod_feedback pendiente (hito 4) | `cmrole_and_wizard_test` | 🟡 |
-| R-2.1.11 | Altas, modificaciones, bajas con causas (catálogo configurable) | OTMS Anexo V.B | `usage_aggregator` (eventos de matrícula), `cause_manager` (catálogo configurable de causas); UI de asignación de causa en hito 4 | `usage_aggregator_test` | 🟡 |
+| R-2.1.11 | Altas, modificaciones, bajas con causas (catálogo configurable) | OTMS Anexo V.B | `usage_aggregator` (eventos de matrícula), `cause_manager` (catálogo y asignación), `withdrawals.php` (bajas de la acción y su causa; escritura solo con `local/customreport:manage`), `followup::cause_summary` (número y % por causa), fecha y causa en `report.php`, `export\csv` y `export\xml` | `withdrawals_test`, `usage_aggregator_test` | 🟡 |
 | R-2.1.12 | Identificación de acciones (familia, nivel, CCAA, fechas, módulos y UF) | OTMS Anexo V.B | `classes/local/action_manager.php`, `manage.php` (datos de acción); informes en hito 4 | `action_manager_test` | 🟡 |
 | R-2.2.1 | Monitorización de entrada, duración y frecuencia | OTMS Anexo IV | `usage_aggregator` + tabla `local_customreport_usage` (primer/último acceso, accesos y tiempo por día); vista del tutor en hito 4 | `usage_aggregator_test` | 🟡 |
 | R-2.2.2 | Registro continuo del progreso | OTMS Anexo IV | `progress_calculator` + `local_customreport_progress` (completadas, media de proceso, pruebas finales 1.ª/2.ª) | `progress_test` | ✅ |
@@ -58,7 +58,8 @@ Referencias: OTMS = Orden TMS/369/2019; MD = Modelo de datos SEPE (nov. 2019); W
 
 ## Requisitos 🟡 pendientes y justificación
 - R-2.1.3 / R-2.1.7 / R-2.2.1 / R-2.2.3: se cubren las áreas por componente; no hay desglose de «mensajería» interna más allá de `core\event\message_sent`.
-- R-2.1.10 / R-2.1.11 / R-2.1.12: perfiles y causas existen; falta importar respuestas de `mod_feedback` y una interfaz para asignar la causa de baja.
+- R-2.1.10 / R-2.1.12: los perfiles existen; falta importar respuestas de `mod_feedback`.
+- R-2.1.11: las bajas y sus causas están completas. Las altas y modificaciones se guardan con su fecha, pero el informe todavía no las muestra, ni hay desglose por módulo.
 - R-2.2.6: el aviso automático al tutor (Message API) es opcional y no está implementado.
 - R-2.4.4: la fase «avance» se completa con lo que Moodle conoce; tutorías presenciales y evaluación final presencial se envían vacías (R-TN-8).
 - R-2.5.3: la importación de categorías de format_customtiles se limita a un aviso y un mapeo de sugerencia.

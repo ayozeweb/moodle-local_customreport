@@ -26,7 +26,8 @@
     * summary - Array of rows (label, value)
     * nodes - Array of rows (code, name, hours, passed, passedpercent, time, avgtime)
     * areas - Array of rows (name, accesses, accessespercent, time, participations)
-    * learners - Array of rows (fullname, status, accesses, participations, time, done, percent, process, final, score, call)
+    * learners - Array of rows (fullname, status, accesses, participations, time, done, percent, process, final, score, call, withdrawal)
+    * causes - Array of rows (name, count, percent)
     * charts - Array of charts (title, html)
 
     Example context (json):
@@ -37,7 +38,8 @@
         "nodes": [{"code": "MF1", "name": "Module", "hours": 60, "passed": 5, "passedpercent": "50", "time": "10:00", "avgtime": "01:00"}],
         "areas": [{"name": "Forum", "accesses": 4, "accessespercent": "40", "time": "01:00", "participations": 2}],
         "learners": [{"fullname": "Ana", "status": "Started", "accesses": 3, "participations": 1, "time": "01:00", "done": "1/2",
-            "percent": "50", "process": "7", "final": "5", "score": "6.2", "call": "1"}],
+            "percent": "50", "process": "7", "final": "5", "score": "6.2", "call": "1", "withdrawal": "-"}],
+        "causes": [{"name": "Work reasons", "count": 1, "percent": "100"}],
         "charts": [{"title": "Chart", "html": "<div></div>"}]
     }
 }}
@@ -101,6 +103,23 @@
     </table>
     {{/areas.0}}
 
+    {{#causes.0}}
+    <h3>{{#str}} withdrawalsbycause, local_customreport {{/str}}</h3>
+    <table class="generaltable">
+        <caption class="sr-only">{{#str}} withdrawalsbycause, local_customreport {{/str}}</caption>
+        <thead>
+            <tr>
+                <th scope="col">{{#str}} col_withdrawalcause, local_customreport {{/str}}</th>
+                <th scope="col">{{#str}} withdrawals, local_customreport {{/str}}</th>
+                <th scope="col">%</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#causes}}<tr><th scope="row">{{name}}</th><td>{{count}}</td><td>{{percent}} %</td></tr>{{/causes}}
+        </tbody>
+    </table>
+    {{/causes.0}}
+
     <h3>{{#str}} learners, local_customreport {{/str}}</h3>
     <table class="generaltable">
         <caption class="sr-only">{{#str}} learners, local_customreport {{/str}}</caption>
@@ -117,12 +136,13 @@
                 <th scope="col">{{#str}} col_finalgrade, local_customreport {{/str}}</th>
                 <th scope="col">{{#str}} col_finalscore, local_customreport {{/str}}</th>
                 <th scope="col">{{#str}} col_callnumber, local_customreport {{/str}}</th>
+                <th scope="col">{{#str}} withdrawal, local_customreport {{/str}}</th>
             </tr>
         </thead>
         <tbody>
             {{#learners}}
             <tr><th scope="row">{{fullname}}</th><td>{{status}}</td><td>{{accesses}}</td><td>{{participations}}</td><td>{{time}}</td>
-                <td>{{done}}</td><td>{{percent}}</td><td>{{process}}</td><td>{{final}}</td><td>{{score}}</td><td>{{call}}</td></tr>
+                <td>{{done}}</td><td>{{percent}}</td><td>{{process}}</td><td>{{final}}</td><td>{{score}}</td><td>{{call}}</td><td>{{withdrawal}}</td></tr>
             {{/learners}}
         </tbody>
     </table>
