@@ -27,7 +27,8 @@
  *
  * The pre-release development steps (2026110401-2026112200) were collapsed before the first public release:
  * db/install.xml and db/install.php describe the complete schema and data of version 2026112200. A site still
- * on an earlier pre-release version must uninstall and reinstall the plugin.
+ * on an earlier pre-release version is rejected before anything is changed: it must go through version 2026112200
+ * (commit ec61c44, which still has those steps) to keep its data, or uninstall and reinstall the plugin.
  *
  * @param int $oldversion
  * @return bool
