@@ -301,14 +301,16 @@ final class sepe_service_test extends \advanced_testcase {
         $assign = $g->create_module('assign', ['course' => $course->id, 'section' => 1,
             'completion' => COMPLETION_TRACKING_MANUAL]);
         $this->call('crearCentro');
-        // The local action exists before the administration creates it: it is linked by the action code.
+        // The local action exists before the administration creates it, but nothing links them until a manager does.
         $actionid = action_manager::save((object) ['courseid' => $course->id, 'groupid' => 0, 'actioncode' => '2026280010',
             'profile' => 'sepe_sce_tms369', 'name' => 'Linked']);
         $sections = array_keys(structure_manager::course_section_menu($course->id));
         structure_manager::add($actionid, 'MF', 'MF1', 'Module', 100, 0, [$sections[1]]);
         cmrole_manager::set_role($course->id, $assign->cmid, 'process');
         $this->assertSame(0, $this->code($this->call('crearAccion'))[0]);
-        $this->assertSame($actionid, (int) $DB->get_field('local_customreport_wsaction', 'actionid', []));
+        $wsid = (int) $DB->get_field('local_customreport_wsaction', 'id', []);
+        $this->assertSame(0, (int) $DB->get_field('local_customreport_wsaction', 'actionid', ['id' => $wsid]));
+        $this->assertTrue(store::link_action($wsid, $actionid, 'SEPE'));
 
         $completion = new \completion_info(get_course($course->id));
         $completion->update_state(get_fast_modinfo($course)->get_cm($assign->cmid), COMPLETION_COMPLETE, $ana->id);
@@ -423,5 +425,197 @@ final class sepe_service_test extends \advanced_testcase {
         $this->assertSame(2, result_calculator::hours(5401));
         $this->assertSame(0, result_calculator::hours(1800));
         $this->assertSame(0, result_calculator::hours(0));
+    }
+
+    /**
+     * Send a request with an authorised credential of another administration.
+     *
+     * @param string $name
+     * @param int|null $now
+     * @return array
+     */
+    private function call_as_sce(string $name, ?int $now = null): array {
+        $xml = str_replace(
+            ['>sepe<', '>s3cret-pass<'],
+            ['>sce<', '>other-pass-123<'],
+            file_get_contents(__DIR__ . '/fixtures/ws/' . $name . '.xml')
+        );
+        return service::handle($xml, '127.0.0.1', $now ?? $this->during());
+    }
+
+    /**
+     * An administration neither sees nor deletes what belongs to another one, not even with the same code.
+     */
+    public function test_administrations_are_isolated(): void {
+        global $DB;
+        security::save_credential('SCE', 'sce', 'other-pass-123');
+        $this->create_center_and_action();
+        $before = store::parse_date('01/11/2026');
+
+        $this->assertSame([-1, 'CENTRO_NO_CREADO'], $this->code($this->call_as_sce('obtenerDatosCentro')));
+        $this->assertSame(1, $this->code($this->call_as_sce('obtenerAccion'))[0]);
+        $this->assertStringNotContainsString('2026280010', $this->call_as_sce('obtenerListaAcciones')['body']);
+        $this->assertSame(1, $this->code($this->call_as_sce('eliminarAccion', $before))[0]);
+        $this->assertSame(1, $DB->count_records('local_customreport_wsaction'));
+
+        $this->assertSame(0, $this->code($this->call_as_sce('crearCentro'))[0]);
+        $this->assertSame(0, $this->code($this->call_as_sce('crearAccion'))[0]);
+        $this->assertSame(2, $DB->count_records('local_customreport_wsaction'));
+        $this->assertSame(0, $this->code($this->call_as_sce('eliminarAccion', $before))[0]);
+        $this->assertSame(0, $this->code($this->call('obtenerAccion'))[0]);
+    }
+
+    /**
+     * Received actions are linked by a manager; an action without administration is not reachable.
+     */
+    public function test_link_action(): void {
+        global $DB;
+        security::save_credential('SCE', 'sce', 'other-pass-123');
+        $this->create_center_and_action();
+        $this->call_as_sce('crearCentro');
+        $this->call_as_sce('crearAccion');
+        $id = (int) $DB->get_field('local_customreport_wsaction', 'id', ['authority' => 'SEPE']);
+        $this->assertFalse(store::link_action($id, 0, 'SCE'));
+        $sink = $this->redirectEvents();
+        $this->assertTrue(store::link_action($id, 0, ''));
+        $this->assertInstanceOf(event\ws_action_updated::class, $sink->get_events()[0]);
+        $this->assertSame(1, $this->code($this->call('obtenerAccion'))[0]);
+    }
+
+    /**
+     * Ways to write the same password that the log must not keep.
+     *
+     * @return array
+     */
+    public static function password_provider(): array {
+        return [
+            'plain' => [['a' => 'a']],
+            'CDATA' => [['>s3cret-pass<' => '><![CDATA[s3cret-pass]]><']],
+            'comment' => [['>s3cret-pass<' => '>s3cret-<!-- x -->pass<']],
+            'prefix with hyphen' => [['wsse:' => 'ws-se:', 'xmlns:wsse=' => 'xmlns:ws-se=']],
+            'character references' => [['>s3cret-pass<' => '>&#115;3cret-pass<']],
+        ];
+    }
+
+    /**
+     * The log never keeps the password, however it is written.
+     *
+     * @param array $replace
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('password_provider')]
+    public function test_log_without_password(array $replace): void {
+        global $DB;
+        $xml = strtr(file_get_contents(__DIR__ . '/fixtures/ws/obtenerListaAcciones.xml'), $replace);
+        $this->assertSame(200, service::handle($xml, '127.0.0.1')['http']);
+        $request = $DB->get_field('local_customreport_wslog', 'request', []);
+        $this->assertStringContainsString('obtenerListaAcciones', $request);
+        $this->assertStringContainsString('***', $request);
+        $this->assertDoesNotMatchRegularExpression('/s3cret|&#115;|-pass/', $request);
+    }
+
+    /**
+     * Requests logged by earlier versions are cleaned, or removed when that is not possible.
+     */
+    public function test_redact_text(): void {
+        $xml = file_get_contents(__DIR__ . '/fixtures/ws/obtenerListaAcciones.xml');
+        $this->assertStringNotContainsString('s3cret', store::redact_text($xml));
+        $this->assertNull(store::redact_text(substr($xml, 0, strpos($xml, 's3cret-pass') + 11)));
+        $this->assertNull(store::redact_text(''));
+    }
+
+    /**
+     * Refused requests leave a short trace, limited per address; a disabled service leaves none.
+     */
+    public function test_refused_requests_are_not_stored(): void {
+        global $DB;
+        $flood = '<!-- s3cret-pass' . str_repeat('x', 100000) . '-->';
+        for ($i = 0; $i < store::REFUSED_PER_ADDRESS + 5; $i++) {
+            service::handle($flood, '192.0.2.1', $this->during());
+        }
+        $this->assertSame(store::REFUSED_PER_ADDRESS, $DB->count_records('local_customreport_wslog'));
+        $this->assertSame(0, $DB->count_records_select('local_customreport_wslog', 'request IS NOT NULL OR response IS NOT NULL'));
+        service::handle($flood, '192.0.2.2', $this->during());
+        $this->call('obtenerListaAcciones_badpass');
+        $this->assertSame(store::REFUSED_PER_ADDRESS + 2, $DB->count_records('local_customreport_wslog'));
+        // Requests with the right password are always logged.
+        $this->call('obtenerListaAcciones');
+        $this->assertSame(1, $DB->count_records_select('local_customreport_wslog', 'request IS NOT NULL'));
+
+        $count = $DB->count_records('local_customreport_wslog');
+        set_config('ws_enabled', 0, 'local_customreport');
+        service::handle($flood, '192.0.2.3', $this->during());
+        $this->assertSame(-2, $this->code($this->call('obtenerListaAcciones'))[0]);
+        $this->assertSame($count, $DB->count_records('local_customreport_wslog'));
+    }
+
+    /**
+     * Requests in UTF-16 are logged like the rest and cannot carry a DTD.
+     */
+    public function test_utf16(): void {
+        global $DB;
+        $xml = file_get_contents(__DIR__ . '/fixtures/ws/obtenerListaAcciones.xml');
+        $encode = fn($text) => "\xFF\xFE" . mb_convert_encoding($text, 'UTF-16LE', 'UTF-8');
+        $this->assertSame(200, service::handle($encode($xml), '127.0.0.1')['http']);
+        $request = $DB->get_field('local_customreport_wslog', 'request', []);
+        $this->assertStringContainsString('obtenerListaAcciones', $request);
+        $this->assertStringNotContainsString('s3cret', $request);
+
+        $dtd = '<!DOCTYPE a [<!ENTITY x "sepe">]>' . str_replace('>sepe<', '>&x;<', $xml);
+        $result = service::handle($encode($dtd), '127.0.0.1');
+        $this->assertSame(500, $result['http']);
+        $this->assertStringContainsString('DTD not allowed', $result['body']);
+        $this->assertSame(500, service::handle("<a>\xff\xfe</a>", '127.0.0.1')['http']);
+    }
+
+    /**
+     * A credential limited to some addresses is refused from the rest with the usual answer.
+     */
+    public function test_allowed_addresses(): void {
+        $xml = file_get_contents(__DIR__ . '/fixtures/ws/obtenerListaAcciones.xml');
+        security::save_credential('SEPE', 'sepe', 's3cret-pass', security::clean_addresses("192.0.2.0/24\n2001:db8::1"));
+        $this->assertSame(200, service::handle($xml, '192.0.2.7')['http']);
+        $this->assertSame(200, service::handle($xml, '2001:db8::1')['http']);
+        $result = service::handle($xml, '198.51.100.1');
+        $this->assertStringContainsString('FailedAuthentication', $result['body']);
+        $this->assertSame(500, service::handle($xml, '')['http']);
+
+        $this->assertSame('', security::clean_addresses(" \n "));
+        $this->assertNull(security::clean_addresses("192.0.2.1\nexample.com"));
+    }
+
+    /**
+     * A token outside the header does not authenticate, and old hashes are renewed when used.
+     */
+    public function test_token_place_and_rehash(): void {
+        global $DB;
+        $xml = file_get_contents(__DIR__ . '/fixtures/ws/obtenerListaAcciones.xml');
+        $moved = str_replace(['<soapenv:Header>', '</soapenv:Header>'], ['<soapenv:Other>', '</soapenv:Other>'], $xml);
+        $this->assertSame(500, service::handle($moved, '127.0.0.1')['http']);
+        $old = password_hash('s3cret-pass', PASSWORD_BCRYPT, ['cost' => 4]);
+        $DB->set_field('local_customreport_wscred', 'passwordhash', $old, ['username' => 'sepe']);
+        $this->call('obtenerListaAcciones');
+        $hash = $DB->get_field('local_customreport_wscred', 'passwordhash', ['username' => 'sepe']);
+        $this->assertFalse(password_needs_rehash($hash, PASSWORD_DEFAULT));
+        $this->assertSame(200, $this->call('obtenerListaAcciones')['http']);
+    }
+
+    /**
+     * Only the documents of learners and tutors of training actions are imported.
+     */
+    public function test_import_only_participants(): void {
+        global $DB;
+        $g = $this->getDataGenerator();
+        $course = $g->create_course();
+        $learner = $g->create_and_enrol($course, 'student', ['idnumber' => '12345678Z']);
+        $tutor = $g->create_and_enrol($course, 'editingteacher', ['idnumber' => 'X1234567L']);
+        $g->create_user(['idnumber' => '00000001R']);
+        $g->create_and_enrol($g->create_course(), 'student', ['idnumber' => '00000002W']);
+        action_manager::save((object) ['courseid' => $course->id, 'groupid' => 0]);
+        progress_calculator::update_course($course->id);
+        $this->assertSame(2, identity::import());
+        $this->assertEqualsCanonicalizing(
+            [(int) $learner->id, (int) $tutor->id],
+            array_map('intval', $DB->get_fieldset_select('local_customreport_idoc', 'userid', '1 = 1'))
+        );
     }
 }

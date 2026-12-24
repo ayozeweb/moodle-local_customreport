@@ -83,12 +83,18 @@ class observer {
         $userid = (int) $event->objectid;
         $courses = [];
         foreach (provider::TABLES as $table) {
-            $courses += $DB->get_records_menu($table, ['userid' => $userid], '', 'DISTINCT courseid, courseid AS c');
+            $courses += $DB->get_records_select_menu(
+                $table,
+                'userid = ? AND courseid > 0',
+                [$userid],
+                '',
+                'DISTINCT courseid, courseid AS c'
+            );
         }
         foreach (array_keys($courses) as $courseid) {
             provider::erase((int) $courseid, [$userid]);
         }
-        $DB->delete_records('local_customreport_cursor', ['userid' => $userid]);
+        provider::erase_personal($userid);
     }
 
     /**

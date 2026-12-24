@@ -47,6 +47,10 @@ class provider implements core_userlist_provider, metadata_provider, plugin_prov
     const TABLES = ['local_customreport_usage', 'local_customreport_progress', 'local_customreport_enrol',
         'local_customreport_slot'];
 
+    /** @var string[] Tables with data of a user outside any course (user context), with the rows that count. */
+    const PERSONAL = ['local_customreport_idoc' => '1 = 1', 'local_customreport_cursor' => '1 = 1',
+        'local_customreport_usage' => 'courseid = 0'];
+
     /**
      * Describe the stored data.
      *
@@ -116,6 +120,12 @@ class provider implements core_userlist_provider, metadata_provider, plugin_prov
                   JOIN {context} ctx ON ctx.instanceid = t.courseid AND ctx.contextlevel = :level
                  WHERE t.userid = :userid", ['level' => CONTEXT_COURSE, 'userid' => $userid]);
         }
+        foreach (self::PERSONAL as $table => $select) {
+            $contextlist->add_from_sql("SELECT ctx.id
+                  FROM {{$table}} t
+                  JOIN {context} ctx ON ctx.instanceid = t.userid AND ctx.contextlevel = :level
+                 WHERE t.userid = :userid AND $select", ['level' => CONTEXT_USER, 'userid' => $userid]);
+        }
         return $contextlist;
     }
 
@@ -126,6 +136,16 @@ class provider implements core_userlist_provider, metadata_provider, plugin_prov
      */
     public static function get_users_in_context(userlist $userlist) {
         $context = $userlist->get_context();
+        if ($context->contextlevel == CONTEXT_USER) {
+            foreach (self::PERSONAL as $table => $select) {
+                $userlist->add_from_sql(
+                    'userid',
+                    "SELECT userid FROM {{$table}} WHERE userid = :userid AND $select",
+                    ['userid' => $context->instanceid]
+                );
+            }
+            return;
+        }
         if ($context->contextlevel != CONTEXT_COURSE) {
             return;
         }
@@ -146,17 +166,36 @@ class provider implements core_userlist_provider, metadata_provider, plugin_prov
     public static function export_user_data(approved_contextlist $contextlist) {
         global $DB;
         $userid = $contextlist->get_user()->id;
+        $usage = fn($conditions) => array_values(array_map(fn($r) => (object) [
+            'day' => \core_privacy\local\request\transform::date($r->day), 'cmid' => $r->cmid,
+            'component' => $r->component, 'events' => $r->events, 'accesses' => $r->accesses,
+            'participations' => $r->participations, 'seconds' => $r->seconds,
+        ], $DB->get_records('local_customreport_usage', $conditions, 'day, id')));
         foreach ($contextlist->get_contexts() as $context) {
+            if ($context->contextlevel == CONTEXT_USER && $context->instanceid == $userid) {
+                $data = [
+                    'identitydocuments' => array_values(array_map(fn($r) => (object) [
+                        'type' => $r->doctype, 'number' => trim($r->docnumber), 'letter' => $r->docletter,
+                    ], $DB->get_records('local_customreport_idoc', ['userid' => $userid]))),
+                    'platformusage' => $usage(['userid' => $userid, 'courseid' => 0]),
+                    'lastevent' => array_values(array_map(
+                        fn($r) => \core_privacy\local\request\transform::datetime($r->lasttime),
+                        $DB->get_records('local_customreport_cursor', ['userid' => $userid])
+                    )),
+                ];
+                writer::with_context($context)->export_data([get_string('pluginname', 'local_customreport')], (object) $data);
+                continue;
+            }
             if ($context->contextlevel != CONTEXT_COURSE) {
                 continue;
             }
             $conditions = ['userid' => $userid, 'courseid' => $context->instanceid];
             $data = [
-                'usage' => array_values(array_map(fn($r) => (object) [
-                    'day' => \core_privacy\local\request\transform::date($r->day), 'cmid' => $r->cmid,
-                    'component' => $r->component, 'events' => $r->events, 'accesses' => $r->accesses,
-                    'participations' => $r->participations, 'seconds' => $r->seconds,
-                ], $DB->get_records('local_customreport_usage', $conditions, 'day, id'))),
+                'usage' => $usage($conditions),
+                'timeslots' => array_values(array_map(fn($r) => (object) [
+                    'day' => \core_privacy\local\request\transform::date($r->day), 'slot' => $r->slot,
+                    'accesses' => $r->accesses, 'seconds' => $r->seconds,
+                ], $DB->get_records('local_customreport_slot', $conditions, 'day, slot'))),
                 'progress' => array_values(array_map(fn($r) => (object) [
                     'nodeid' => $r->nodeid, 'activitiestotal' => $r->activitiestotal, 'activitiesdone' => $r->activitiesdone,
                     'processavg' => $r->processavg, 'final1' => $r->final1, 'final2' => $r->final2,
@@ -177,6 +216,10 @@ class provider implements core_userlist_provider, metadata_provider, plugin_prov
      */
     public static function delete_data_for_all_users_in_context(\context $context) {
         global $DB;
+        if ($context->contextlevel == CONTEXT_USER) {
+            self::erase_personal((int) $context->instanceid);
+            return;
+        }
         if ($context->contextlevel != CONTEXT_COURSE) {
             return;
         }
@@ -193,14 +236,13 @@ class provider implements core_userlist_provider, metadata_provider, plugin_prov
      * @param approved_contextlist $contextlist
      */
     public static function delete_data_for_user(approved_contextlist $contextlist) {
-        global $DB;
         $userid = (int) $contextlist->get_user()->id;
         foreach ($contextlist->get_contexts() as $context) {
             if ($context->contextlevel == CONTEXT_COURSE) {
                 self::erase((int) $context->instanceid, [$userid]);
             }
         }
-        $DB->delete_records('local_customreport_cursor', ['userid' => $userid]);
+        self::erase_personal($userid);
     }
 
     /**
@@ -211,6 +253,12 @@ class provider implements core_userlist_provider, metadata_provider, plugin_prov
     public static function delete_data_for_users(approved_userlist $userlist) {
         global $DB;
         $context = $userlist->get_context();
+        if ($context->contextlevel == CONTEXT_USER) {
+            if (in_array($context->instanceid, $userlist->get_userids())) {
+                self::erase_personal((int) $context->instanceid);
+            }
+            return;
+        }
         if ($context->contextlevel != CONTEXT_COURSE) {
             return;
         }
@@ -241,22 +289,25 @@ class provider implements core_userlist_provider, metadata_provider, plugin_prov
                 $DB->delete_records($table, ['userid' => $userid, 'courseid' => $courseid]);
             }
             $DB->delete_records('local_customreport_deferred', ['userid' => $userid, 'courseid' => $courseid]);
-            self::erase_identity((int) $userid);
+            self::erase_personal((int) $userid);
         }
     }
 
     /**
-     * Delete the identity document of a user once no course under follow-up keeps data about them.
+     * Delete the data of a user outside any course: identity document, platform usage and technical cursor. The first two
+     * are kept while follow-up data of any course has to be retained; purge_deferred() comes back here afterwards.
      *
      * @param int $userid
      */
-    private static function erase_identity(int $userid): void {
+    public static function erase_personal(int $userid): void {
         global $DB;
+        $DB->delete_records('local_customreport_cursor', ['userid' => $userid]);
         foreach (self::TABLES as $table) {
-            if ($DB->record_exists($table, ['userid' => $userid])) {
+            if ($DB->record_exists_select($table, 'userid = ? AND courseid > 0', [$userid])) {
                 return;
             }
         }
+        $DB->delete_records('local_customreport_usage', ['userid' => $userid, 'courseid' => 0]);
         $DB->delete_records('local_customreport_idoc', ['userid' => $userid]);
     }
 

@@ -24,6 +24,7 @@
 
 namespace local_customreport\api;
 
+use local_customreport\local\access;
 use local_customreport\local\action_manager;
 use local_customreport\local\structure_manager;
 
@@ -45,8 +46,7 @@ class progress {
         if ((int) $USER->id === $userid) {
             return has_capability('local/customreport:viewownreport', $context);
         }
-        return has_capability('local/customreport:viewgroupreports', $context)
-            || has_capability('local/customreport:viewallreports', \context_system::instance());
+        return access::can_view_groups($context) && access::shares_groups($courseid, $userid);
     }
 
     /**

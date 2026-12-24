@@ -130,12 +130,13 @@ final class usage_aggregator_test extends \advanced_testcase {
     }
 
     /**
-     * Courses without an action are not stored, but the platform login is.
+     * Courses without an action are not stored, but the platform login of a participant is.
      */
     public function test_untracked_course_and_login(): void {
         global $DB;
         $this->resetAfterTest();
-        $user = $this->getDataGenerator()->create_user();
+        [$course, $user] = $this->setup_action();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id);
         $other = $this->getDataGenerator()->create_course();
         $this->log(['userid' => $user->id, 'courseid' => $other->id, 'timecreated' => self::T0]);
         $this->log(['userid' => $user->id, 'courseid' => 0, 'timecreated' => self::T0 + 10, 'edulevel' => 0,
@@ -212,5 +213,28 @@ final class usage_aggregator_test extends \advanced_testcase {
         $aggregator->run($now + 5 * HOURSECS);
         $this->assertSame(2, (int) $DB->get_field_sql('SELECT SUM(events) FROM {local_customreport_usage}'));
         $this->assertSame(1, (int) $DB->get_field_sql('SELECT SUM(participations) FROM {local_customreport_usage}'));
+    }
+
+    /**
+     * Nothing is stored about people outside the training actions; platform use of the learners is.
+     */
+    public function test_only_participants(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$course, $user] = $this->setup_action();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id);
+        $stranger = $this->getDataGenerator()->create_user();
+        $withdrawn = $this->getDataGenerator()->create_user();
+        $this->log(['userid' => 2, 'courseid' => $course->id, 'relateduserid' => $withdrawn->id, 'crud' => 'd',
+            'eventname' => '\core\event\user_enrolment_deleted', 'action' => 'deleted', 'edulevel' => 0]);
+        foreach ([$user, $stranger, $withdrawn] as $person) {
+            $this->log(['userid' => $person->id, 'eventname' => '\core\event\user_loggedin', 'component' => 'core',
+                'action' => 'loggedin', 'edulevel' => 0, 'contextlevel' => CONTEXT_SYSTEM]);
+        }
+        (new usage_aggregator(1800, 300, new \DateTimeZone('UTC')))->run(self::T0 + 10 * HOURSECS);
+        $this->assertSame(1, $DB->count_records('local_customreport_usage', ['userid' => $user->id, 'courseid' => 0]));
+        $this->assertSame(1, $DB->count_records('local_customreport_usage', ['userid' => $withdrawn->id, 'courseid' => 0]));
+        $this->assertFalse($DB->record_exists('local_customreport_usage', ['userid' => $stranger->id]));
+        $this->assertFalse($DB->record_exists('local_customreport_cursor', ['userid' => $stranger->id]));
     }
 }

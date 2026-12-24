@@ -24,6 +24,7 @@
 
 require_once(__DIR__ . '/../../config.php');
 
+use local_customreport\event\report_viewed;
 use local_customreport\local\access;
 use local_customreport\local\action_manager;
 use local_customreport\local\indicators;
@@ -52,6 +53,7 @@ $userids = access::visible_learners($action);
 $ind = indicators::for_learners($action, $userids);
 $users = $userids ? $DB->get_records_list('user', 'id', $userids, 'lastname, firstname') : [];
 
+report_viewed::log($action, 'tutor');
 echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('tutorpanel', 'local_customreport'));
 $noaccess = count(array_filter($ind, fn($i) => $i['noaccess']));

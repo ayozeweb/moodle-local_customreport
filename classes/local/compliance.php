@@ -172,6 +172,11 @@ class compliance {
         if (!\local_customreport\sepe\store::get_center()) {
             return self::result('endpoint', 'R-2.4.1', self::WARNING, get_string('ws_nocenter', 'local_customreport'), $url);
         }
+        $pending = $DB->count_records_select('local_customreport_wsaction', "actionid = 0 OR authority IS NULL");
+        if ($pending) {
+            $message = get_string('cc_ws_pending', 'local_customreport', $pending);
+            return self::result('endpoint', 'R-2.4.1', self::WARNING, $message, $url);
+        }
         return self::result('endpoint', 'R-2.4.1', self::OK, get_string('cc_ws_ok', 'local_customreport'), $url);
     }
 
@@ -196,7 +201,7 @@ class compliance {
     }
 
     /**
-     * Informed consent: a current policy exists in tool_policy.
+     * Informed consent: the policy selected in the settings is current in tool_policy.
      *
      * @return array
      */
@@ -205,12 +210,20 @@ class compliance {
         if (!class_exists('\tool_policy\api') || !\core_component::get_component_directory('tool_policy')) {
             return self::result('consent', 'R-2.7.2', self::WARNING, get_string('cc_consent_notool', 'local_customreport'), $url);
         }
+        $policyid = (int) get_config('local_customreport', 'consentpolicyid');
         $versions = \tool_policy\api::list_current_versions(\tool_policy\policy_version::AUDIENCE_LOGGEDIN);
         $versions += \tool_policy\api::list_current_versions(\tool_policy\policy_version::AUDIENCE_ALL);
         if (!$versions) {
             return self::result('consent', 'R-2.7.2', self::WARNING, get_string('cc_consent_none', 'local_customreport'), $url);
         }
-        $message = get_string('cc_consent_ok', 'local_customreport', count($versions));
+        // Any other policy of the site says nothing about the follow-up data.
+        $consent = array_filter($versions, fn($version) => (int) $version->policyid === $policyid);
+        if (!$consent) {
+            $url = new \moodle_url('/admin/settings.php', ['section' => 'local_customreport']);
+            $message = get_string('cc_consent_notselected', 'local_customreport');
+            return self::result('consent', 'R-2.7.2', self::WARNING, $message, $url);
+        }
+        $message = get_string('cc_consent_ok', 'local_customreport', format_string(reset($consent)->name));
         return self::result('consent', 'R-2.7.2', self::OK, $message, $url);
     }
 

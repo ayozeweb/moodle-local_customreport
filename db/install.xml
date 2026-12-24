@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="local/customreport/db" VERSION="2026122400" COMMENT="XMLDB file for Moodle local/customreport"
+<XMLDB PATH="local/customreport/db" VERSION="2026122402" COMMENT="XMLDB file for Moodle local/customreport"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -195,6 +195,7 @@
     <TABLE NAME="local_customreport_wscenter" COMMENT="Training centre identification received through the follow-up web service">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="authority" TYPE="char" LENGTH="100" NOTNULL="false" SEQUENCE="false" COMMENT="Competent administration it belongs to (null = not assigned, nobody sees it)"/>
         <FIELD NAME="origin" TYPE="char" LENGTH="2" NOTNULL="true" DEFAULT="20" SEQUENCE="false"/>
         <FIELD NAME="code" TYPE="char" LENGTH="16" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="name" TYPE="char" LENGTH="40" NOTNULL="true" SEQUENCE="false"/>
@@ -211,6 +212,7 @@
     <TABLE NAME="local_customreport_wsaction" COMMENT="Training actions created by the administration through the web service">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="authority" TYPE="char" LENGTH="100" NOTNULL="false" SEQUENCE="false" COMMENT="Competent administration it belongs to (null = not assigned, nobody sees it)"/>
         <FIELD NAME="origin" TYPE="char" LENGTH="2" NOTNULL="true" DEFAULT="20" SEQUENCE="false"/>
         <FIELD NAME="code" TYPE="char" LENGTH="30" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="situation" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="20" SEQUENCE="false"/>
@@ -223,7 +225,7 @@
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
-        <KEY NAME="actionkey" TYPE="unique" FIELDS="origin, code"/>
+        <KEY NAME="actionkey" TYPE="unique" FIELDS="authority, origin, code"/>
       </KEYS>
     </TABLE>
     <TABLE NAME="local_customreport_wscred" COMMENT="Web service credentials per competent administration">
@@ -232,6 +234,7 @@
         <FIELD NAME="authority" TYPE="char" LENGTH="100" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="username" TYPE="char" LENGTH="100" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="passwordhash" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="allowedips" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Addresses or networks it may be used from, one per line (empty = any)"/>
         <FIELD NAME="enabled" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="1" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="lastused" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -241,7 +244,7 @@
         <KEY NAME="username" TYPE="unique" FIELDS="username"/>
       </KEYS>
     </TABLE>
-    <TABLE NAME="local_customreport_wslog" COMMENT="Web service requests and responses">
+    <TABLE NAME="local_customreport_wslog" COMMENT="Web service requests and responses (without content when refused)">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

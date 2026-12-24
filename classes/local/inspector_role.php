@@ -43,6 +43,17 @@ class inspector_role {
         'report/log:view',
     ];
 
+    /** @var string[] Write capabilities that every user keeps: they only affect the own account and its access. */
+    const OWN_ACCOUNT = [
+        'auth/oauth2:managelinkedlogins',
+        'moodle/user:changeownpassword',
+        'moodle/user:editownprofile',
+        'report/usersessions:manageownsessions',
+        'tool/dataprivacy:requestdelete',
+        'tool/mfa:mfaaccess',
+        'tool/policy:accept',
+    ];
+
     /** @var int Risks that a read-only role must never have. */
     const FORBIDDEN_RISKS = RISK_DATALOSS | RISK_CONFIG | RISK_XSS | RISK_MANAGETRUST | RISK_SPAM;
 
@@ -70,7 +81,27 @@ class inspector_role {
                 assign_capability($capability, CAP_ALLOW, $roleid, $system->id, true);
             }
         }
+        // Every signed-in user may send messages, write in blogs, etc.: a prohibition is the only way not to inherit it.
+        foreach (self::inherited_writes() as $capability) {
+            assign_capability($capability, CAP_PROHIBIT, $roleid, $system->id, true);
+        }
         return $roleid;
+    }
+
+    /**
+     * Write capabilities that the role of every signed-in user grants, except those of the own account.
+     *
+     * @return string[]
+     */
+    private static function inherited_writes(): array {
+        global $CFG, $DB;
+        $sql = "SELECT c.name
+                  FROM {role_capabilities} rc
+                  JOIN {capabilities} c ON c.name = rc.capability
+                 WHERE rc.roleid = :roleid AND rc.contextid = :contextid AND rc.permission = :allow AND c.captype = :write";
+        $names = $DB->get_fieldset_sql($sql, ['roleid' => (int) ($CFG->defaultuserroleid ?? 0),
+            'contextid' => \context_system::instance()->id, 'allow' => CAP_ALLOW, 'write' => 'write']);
+        return array_values(array_diff($names, self::OWN_ACCOUNT));
     }
 
     /**
@@ -94,6 +125,13 @@ class inspector_role {
                 $violations[$cap->name] = 'write';
             } else if ((int) $cap->riskbitmask & self::FORBIDDEN_RISKS) {
                 $violations[$cap->name] = 'risk';
+            }
+        }
+        $prohibited = $DB->get_records_menu('role_capabilities', ['roleid' => $role->id, 'permission' => CAP_PROHIBIT,
+            'contextid' => \context_system::instance()->id], '', 'capability, id');
+        foreach (self::inherited_writes() as $capability) {
+            if (!isset($prohibited[$capability])) {
+                $violations[$capability] = $violations[$capability] ?? 'inherited';
             }
         }
         ksort($violations);

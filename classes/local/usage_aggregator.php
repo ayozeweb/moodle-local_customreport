@@ -137,6 +137,13 @@ class usage_aggregator {
         $byuser = [];
         $counts = [];
         $slots = [];
+        $participants = participants::ids();
+        foreach ($rows as $row) {
+            // Someone enrolled and withdrawn within these rows is not in the tables yet.
+            if (isset(self::ENROL_EVENTS[$row->eventname]) && $row->courseid && $this->is_tracked((int) $row->courseid)) {
+                $participants[(int) $row->relateduserid] = (int) $row->relateduserid;
+            }
+        }
         foreach ($rows as $row) {
             if (isset(self::ENROL_EVENTS[$row->eventname])) {
                 $this->record_enrol($row);
@@ -147,6 +154,11 @@ class usage_aggregator {
                 continue;
             }
             $area = $this->area($row);
+            $elsewhere = !$area['courseid'] || !$this->is_tracked((int) $area['courseid']);
+            if ($elsewhere && !isset($participants[(int) $row->userid])) {
+                // Nothing is stored about people who do not take part in a training action.
+                continue;
+            }
             $byuser[$row->userid][] = ['time' => (int) $row->timecreated] + $area;
             if (!$this->is_tracked((int) $area['courseid'])) {
                 continue;

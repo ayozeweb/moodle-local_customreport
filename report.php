@@ -24,6 +24,8 @@
 
 require_once(__DIR__ . '/../../config.php');
 
+use local_customreport\event\report_exported;
+use local_customreport\event\report_viewed;
 use local_customreport\export\csv;
 use local_customreport\export\xml;
 use local_customreport\local\access;
@@ -52,7 +54,7 @@ if (!access::can_view_groups($context)) {
 }
 
 $parse = function (string $value, bool $endofday): int {
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
         return 0;
     }
     $date = new DateTimeImmutable($value, core_date::get_server_timezone_object());
@@ -70,6 +72,7 @@ if (in_array($format, ['csv', 'xml'], true)) {
     }
     $filename = clean_filename('followup-' . ($action->actioncode ?: $courseid) . '-' . date('Ymd')) . '.' . $format;
     $content = $format === 'csv' ? csv::render($data) : xml::render($data);
+    report_exported::log($action, 'followup', $format);
     send_file($content, $filename, 0, 0, true, true, $format === 'csv' ? 'text/csv; charset=utf-8' : 'application/xml');
 }
 
@@ -80,6 +83,7 @@ $PAGE->set_pagelayout($print ? 'print' : 'report');
 $PAGE->set_title(get_string('followupreport', 'local_customreport'));
 $PAGE->set_heading($course->fullname);
 
+report_viewed::log($action, 'followup', $print ? 'print' : 'html');
 echo $OUTPUT->header();
 if (!$print) {
     echo $OUTPUT->heading(get_string('followupreport', 'local_customreport'));

@@ -12,8 +12,21 @@ Endpoint: `/local/customreport/ws/seguimiento.php` (POST SOAP 1.1 document/liter
 - Códigos: -2 servicio desactivado; -1 error inesperado (sin centro, acción en seguimiento no eliminable); 0 correcto; 1 centro con acciones / acción existente / inexistente; 2 parámetro erróneo (tag en `ETIQUETA_ERROR`).
 - `obtenerListaAcciones` devuelve las acciones iniciadas (situación 30/40 o fecha de inicio pasada).
 - `eliminarAccion` solo se permite antes del inicio (acciones de prueba) o 30 días naturales después del fin.
-- Tutores, uso, participantes y resultados se informan desde el inicio y solo si la acción está vinculada a una acción de Moodle (por código o manualmente en `wsadmin.php`).
+- Tutores, uso, participantes y resultados se informan desde el inicio y solo cuando un gestor confirma en `wsadmin.php` la acción de Moodle que corresponde. El código igual solo sirve de sugerencia: quien llama elige el código y las fechas, así que no puede bastar para recibir datos personales.
 - Franjas horarias: mañana 7–15, tarde 15–23, noche 23–7 (hora del servidor), redondeo de horas con 0,5 hacia abajo. Puntuación final nunca inferior a 5 ni a la prueba final (MD B12.1.4.6.3).
+
+## Separación entre administraciones
+Los datos del centro y las acciones recibidas pertenecen a la administración de la credencial (`authority`). Una administración no ve, no lista y no borra lo de otra: recibe la misma respuesta que si no existiera. Dos administraciones pueden usar el mismo código de acción.
+
+- Varias credenciales con el mismo nombre de administración comparten sus acciones; cambiar de usuario no obliga a recrearlas.
+- Una acción sin administración no la recibe nadie hasta que un gestor la asigna. Al actualizar desde una versión anterior solo se asignan solas si había una única administración con credenciales.
+- Cada credencial admite una lista de direcciones o redes desde las que puede usarse (IPv4 e IPv6). Desde otra dirección la respuesta es la de una contraseña errónea.
+
+## Registro de peticiones
+- **Con autenticación correcta**: petición y respuesta completas, con las contraseñas sustituidas sobre el XML ya interpretado. Se guardan en UTF-8 aunque lleguen en otra codificación.
+- **Rechazadas**: solo fecha, dirección, usuario, operación y resultado, con un máximo por hora de 60 por dirección y 1000 en total. Nunca el contenido, porque puede llevar una contraseña y cualquiera puede enviarlo.
+- **Servicio desactivado**: responde -2 y no registra nada.
+- Se rechaza cualquier petición con DTD, en cualquier codificación.
 
 ## Límite de autenticaciones fallidas
 Implementado en `classes/sepe/throttle.php` (tabla `local_customreport_wsthrottle`). Hay dos contadores:

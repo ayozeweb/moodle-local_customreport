@@ -83,6 +83,15 @@ Lecciones: la CI es la puerta de cada hito; probar en las dos familias de BD; in
 ## Pasos de upgrade colapsados (versión 2026112300)
 Los pasos de desarrollo 2026110401–2026112200 se han eliminado de `db/upgrade.php`: `db/install.xml` y `db/install.php` describen el esquema y los datos completos de la versión 2026112200, que es la base. Un sitio con una versión previa a esa base se rechaza con un error claro y sin modificar nada. Para conservar los datos debe pasar antes por la versión 2026112200 (commit `ec61c44`, que aún contiene los pasos); desinstalar y reinstalar también funciona, pero borra los datos del plugin. Verificado en Moodle 5.3.2+ con PostgreSQL 17 y MariaDB 11.4: la instalación limpia y la actualización por la base desde 2026110400, 2026110406 y 2026110409 dan el mismo esquema, perfiles, causas y permisos del rol de inspector. En PostgreSQL, además: los datos se conservan tras el rechazo y tras el paso por la base. Test: `tests/upgrade_test.php`.
 
+## Correcciones de seguridad (versión 2026122402)
+- **Registro SOAP**: las contraseñas se quitan sobre el XML interpretado; de las peticiones rechazadas no se guarda el contenido y su número está limitado; con el servicio apagado no se registra nada. La actualización limpia el registro ya guardado y borra las peticiones que no se pueden interpretar. Conviene cambiar después las contraseñas del servicio.
+- **Separación por administración**: por nombre (`authority`) y no por credencial, para poder cambiar de usuario sin perder las acciones. El vínculo con la acción de Moodle ya no es automático. Los vínculos existentes se conservan.
+- **Minimización**: documentos de identidad solo de alumnado y tutores de acciones, uso general solo de participantes. La tarea diaria borra lo guardado de otras personas; el documento se borra con el último dato de seguimiento.
+- **Auditoría**: eventos de Moodle al consultar y descargar informes. Son de nivel «otro», así que no cuentan como actividad.
+- **Inspector**: se prohíben las capacidades de escritura que hereda de cualquier usuario, salvo las de su propia cuenta (contraseña, perfil, políticas, doble factor). Si se asigna este rol a alguien con otro rol, la prohibición también le afecta.
+- **Consentimiento**: hay que elegir la política en los ajustes; ya no vale cualquiera.
+- **API de progreso**: respeta los grupos separados.
+
 ## Pendiente (no bloqueante)
 - Importar respuestas de mod_feedback a campos de perfil; UI para asignar causas de baja; aviso automático al tutor; relleno retroactivo (backfill) de uso; auditoría de accesibilidad automatizada.
 - TODO-NORMATIVA R-TN-1…R-TN-9 en docs/REQUISITOS.md.
