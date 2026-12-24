@@ -49,7 +49,8 @@ Hito 6 (Panel de cumplimiento) — CERRADO. Todos los hitos del plan están hech
 - Aviso automático al tutor (Message API): opcional, no implementado.
 - El servicio usa DOMDocument y no SoapServer: control total del orden/espacios de nombres, mismos resultados con o sin ext-soap y testeable sin servidor.
 - `centercode` de la acción pasa a 16 caracteres (el WSDL define `codigo_centro` de longitud 16; el hito 2 validaba 10 por error).
-- Sin protección contra fuerza bruta en el endpoint (TODO: limitar intentos por IP/usuario).
+- Límite de autenticaciones fallidas del endpoint SOAP (diciembre 2026, `sepe\throttle`): se cuenta por dirección + usuario (5) y por dirección (20), con bloqueo de 15 min; todo configurable. Nunca se bloquea un usuario por sí solo, porque un tercero podría dejar fuera a la administración fallando a propósito. Riesgo aceptado: un ataque repartido entre muchas direcciones no se frena de forma global. Detalle en `docs/ws.md`.
+- El paso de upgrade del límite es 2026122400, posterior al 2026112300 de la rama `claude/admiring-pasteur-213kot`, para que se ejecute sea cual sea el orden de fusión. Al fusionar las dos hay que conservar ese paso detrás de la línea base y la versión más alta.
 - Tests con atributos `#[CoversClass]` (PHPUnit 11) para evitar avisos de deprecación con `--fail-on-warning`.
 
 ## Bloqueos / limitaciones del entorno
@@ -81,7 +82,7 @@ Lecciones: la CI es la puerta de cada hito; probar en las dos familias de BD; in
 
 ## Pendiente (no bloqueante)
 - Pasos de upgrade 2026110401–07: se mantienen porque la rama ya se ha instalado; colapsarlos solo antes de la primera versión publicada.
-- Importar respuestas de mod_feedback a campos de perfil; UI para asignar causas de baja; aviso automático al tutor; relleno retroactivo (backfill) de uso; limitación de intentos en el endpoint SOAP; auditoría de accesibilidad automatizada.
+- Importar respuestas de mod_feedback a campos de perfil; UI para asignar causas de baja; aviso automático al tutor; relleno retroactivo (backfill) de uso; auditoría de accesibilidad automatizada.
 - TODO-NORMATIVA R-TN-1…R-TN-9 en docs/REQUISITOS.md.
 
 ## Siguiente paso
