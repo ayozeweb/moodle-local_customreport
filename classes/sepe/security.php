@@ -59,30 +59,43 @@ class security {
     /**
      * Authenticate a token. Only PasswordText is accepted (Annex V.A).
      *
+     * Too many wrong passwords block the origin for a while (see throttle). Requests without a user name, a password or
+     * the right password type are refused but not counted, because they do not try any password.
+     *
      * @param array|null $token
      * @param int|null $now
+     * @param string $remoteaddr Client address.
      * @return \stdClass|null The credential record, or null when authentication fails.
      */
-    public static function authenticate(?array $token, ?int $now = null): ?\stdClass {
+    public static function authenticate(?array $token, ?int $now = null, string $remoteaddr = ''): ?\stdClass {
         global $DB;
+        $now = $now ?? time();
         if (!$token || $token['type'] !== self::PASSWORD_TEXT || $token['username'] === '' || $token['password'] === '') {
             return null;
         }
         $cred = $DB->get_record('local_customreport_wscred', ['username' => $token['username'], 'enabled' => 1]);
+        // The database may ignore case or accents: count by the stored name so that variants share the counter.
+        $username = $cred ? $cred->username : $token['username'];
+        if (throttle::is_blocked($remoteaddr, $username, $now)) {
+            return null;
+        }
         if (!$cred) {
             // Spend the same time as a real check so that unknown users cannot be told apart by timing.
             password_verify($token['password'], '$2y$10$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuvwxyz01234');
+            throttle::record_failure($remoteaddr, $username, $now);
             return null;
         }
         if (!password_verify($token['password'], $cred->passwordhash)) {
+            throttle::record_failure($remoteaddr, $username, $now);
             return null;
         }
-        $DB->set_field('local_customreport_wscred', 'lastused', $now ?? time(), ['id' => $cred->id]);
+        throttle::record_success($remoteaddr, $username);
+        $DB->set_field('local_customreport_wscred', 'lastused', $now, ['id' => $cred->id]);
         return $cred;
     }
 
     /**
-     * Create or replace the credentials of an administration.
+     * Create or replace the credentials of an administration. Any block of the user name is lifted.
      *
      * @param string $authority
      * @param string $username
@@ -91,6 +104,7 @@ class security {
      */
     public static function save_credential(string $authority, string $username, string $password): int {
         global $DB;
+        throttle::reset_username($username);
         $record = (object) ['authority' => $authority, 'username' => $username,
             'passwordhash' => password_hash($password, PASSWORD_DEFAULT), 'enabled' => 1];
         $existing = $DB->get_record('local_customreport_wscred', ['username' => $username]);

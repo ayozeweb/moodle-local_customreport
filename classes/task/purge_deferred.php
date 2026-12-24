@@ -46,5 +46,7 @@ class purge_deferred extends \core\task\scheduled_task {
         provider::purge_deferred();
         $deleted = \local_customreport\sepe\store::purge_log();
         mtrace("local_customreport: $deleted web service log rows deleted.");
+        $deleted = \local_customreport\sepe\throttle::purge();
+        mtrace("local_customreport: $deleted expired web service authentication counters deleted.");
     }
 }

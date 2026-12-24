@@ -34,11 +34,30 @@
  * @return bool
  */
 function xmldb_local_customreport_upgrade($oldversion) {
+    global $DB;
+
     if ($oldversion < 2026112200) {
         throw new moodle_exception('upgradeprerelease', 'local_customreport', '', $oldversion);
     }
 
-    // Steps for versions after the 2026112200 baseline go here.
+    if ($oldversion < 2026122400) {
+        // Counters of failed web service authentications.
+        $table = new xmldb_table('local_customreport_wsthrottle');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('keyhash', XMLDB_TYPE_CHAR, '64', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('scope', XMLDB_TYPE_CHAR, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('ip', XMLDB_TYPE_CHAR, '45', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('username', XMLDB_TYPE_CHAR, '100', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('failures', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('windowstart', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('lockeduntil', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('keyhash', XMLDB_KEY_UNIQUE, ['keyhash']);
+        if (!$DB->get_manager()->table_exists($table)) {
+            $DB->get_manager()->create_table($table);
+        }
+        upgrade_plugin_savepoint(true, 2026122400, 'local', 'customreport');
+    }
 
     return true;
 }

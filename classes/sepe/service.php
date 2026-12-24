@@ -50,17 +50,21 @@ class service {
     /** @var int */
     private $now;
 
+    /** @var string Client address. */
+    private $remoteaddr = '';
+
     /**
      * Handle a request.
      *
      * @param string $xml Request body.
-     * @param string $remoteaddr Client address (for the log).
+     * @param string $remoteaddr Client address (for the log and the limit of failed authentications).
      * @param int|null $now Current time (tests).
      * @return array ['http' => int, 'body' => string, 'operation' => string, 'returncode' => int]
      */
     public static function handle(string $xml, string $remoteaddr = '', ?int $now = null): array {
         $service = new self();
         $service->now = $now ?? time();
+        $service->remoteaddr = $remoteaddr;
         $result = $service->process($xml);
         store::log(
             $result['operation'],
@@ -120,7 +124,7 @@ class service {
             return $this->respond($operation, '', -2, null, []);
         }
         $token = security::read_token($doc);
-        $cred = security::authenticate($token, $this->now);
+        $cred = security::authenticate($token, $this->now, $this->remoteaddr);
         if (!$cred) {
             return $this->fault($operation, $token['username'] ?? '', 'FailedAuthentication', -1, 'wsse:FailedAuthentication');
         }

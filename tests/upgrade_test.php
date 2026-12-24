@@ -36,6 +36,7 @@ final class upgrade_test extends \advanced_testcase {
     protected function setUp(): void {
         global $CFG;
         parent::setUp();
+        require_once($CFG->libdir . '/upgradelib.php');
         require_once($CFG->dirroot . '/local/customreport/db/upgrade.php');
     }
 
@@ -43,7 +44,12 @@ final class upgrade_test extends \advanced_testcase {
      * A site on the baseline version upgrades.
      */
     public function test_baseline_is_accepted(): void {
+        global $DB;
+        $this->resetAfterTest();
+        // The savepoints refuse to go back from the installed version.
+        $DB->set_field('config_plugins', 'value', 2026112200, ['plugin' => 'local_customreport', 'name' => 'version']);
         $this->assertTrue(xmldb_local_customreport_upgrade(2026112200));
+        $this->assertGreaterThanOrEqual(2026122400, (int) get_config('local_customreport', 'version'));
     }
 
     /**
