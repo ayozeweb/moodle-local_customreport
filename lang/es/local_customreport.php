@@ -322,6 +322,7 @@ $string['totaltime'] = 'Tiempo total (h:mm)';
 $string['tutorpanel'] = 'Panel del tutor';
 $string['tutorsummary'] = '{$a->noaccess} alumnos sin acceso en los últimos {$a->days} días, {$a->behind} por debajo del ritmo previsto y {$a->overdue} con actividades vencidas.';
 $string['type'] = 'Tipo';
+$string['upgradeprerelease'] = 'Este sitio tiene una versión previa a la publicación ({$a}) del plugin de seguimiento que no se puede actualizar directamente. No se ha modificado nada. Para conservar los datos, actualice primero el plugin a la versión 2026112200 (véase el README) y después a esta versión. También puede desinstalar el plugin y volver a instalarlo, pero se borran todos sus datos.';
 $string['version'] = 'Versión';
 $string['wholeaction'] = 'Toda la acción';
 $string['wholecourse'] = 'Curso completo';

@@ -322,6 +322,7 @@ $string['totaltime'] = 'Total time (h:mm)';
 $string['tutorpanel'] = 'Tutor panel';
 $string['tutorsummary'] = '{$a->noaccess} learners without access in the last {$a->days} days, {$a->behind} behind the planned pace, {$a->overdue} with overdue activities.';
 $string['type'] = 'Type';
+$string['upgradeprerelease'] = 'This site has a pre-release version ({$a}) of the follow-up plugin that cannot be upgraded directly. Nothing has been changed. To keep the data, first upgrade the plugin to version 2026112200 (see the README) and then to this version. Uninstalling the plugin and installing it again also works, but it deletes all its data.';
 $string['version'] = 'Version';
 $string['wholeaction'] = 'Whole action';
 $string['wholecourse'] = 'Whole course';
